@@ -252,14 +252,14 @@ describe('content.js helpers & continuation state', () => {
   });
 
   describe('semi-auto keyboard cruise helpers', () => {
-    it('parses Cmd+Space, Cmd+J/K/L, and Cmd+R shortcut codes cleanly across IME modes', () => {
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'Space' }), 'next');
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyJ' }), 'pick_0');
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyK' }), 'pick_1');
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyL' }), 'pick_2');
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyR' }), 'regen');
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: true, code: 'Space' }), null);
-      assert.equal(content.parseCruiseShortcut({ metaKey: false, ctrlKey: false, altKey: false, code: 'Space' }), null);
+    it('parses Option+Space, Option+J/K/L, and Option+R shortcut codes cleanly without OS conflicts', () => {
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Space' }), 'next');
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, code: 'KeyJ' }), 'pick_0');
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, code: 'KeyK' }), 'pick_1');
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, code: 'KeyL' }), 'pick_2');
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, code: 'KeyR' }), 'regen');
+      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'Space' }), null);
+      assert.equal(content.parseCruiseShortcut({ altKey: false, ctrlKey: false, metaKey: false, code: 'Space' }), null);
     });
 
     it('picks next unvisited timeline tweet by stable status ID (survives React DOM recycling) and skips above-viewport tweets', () => {

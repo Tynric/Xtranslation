@@ -467,16 +467,14 @@
   }
 
   function parseCruiseShortcut(e) {
-    if (!e) return null;
+    if (!e || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
     const code = e.code || '';
-    // Primary macOS bindings: Cmd+Space (next), Cmd+J/K/L (pick 1/2/3), Cmd+R (regen)
-    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      if (code === 'Space') return 'next';
-      if (code === 'KeyJ') return 'pick_0';
-      if (code === 'KeyK') return 'pick_1';
-      if (code === 'KeyL') return 'pick_2';
-      if (code === 'KeyR') return 'regen';
-    }
+    // Zero-conflict macOS Option bindings: Option+Space (next), Option+J/K/L (pick 1/2/3), Option+R (regen)
+    if (code === 'Space') return 'next';
+    if (code === 'KeyJ') return 'pick_0';
+    if (code === 'KeyK') return 'pick_1';
+    if (code === 'KeyL') return 'pick_2';
+    if (code === 'KeyR') return 'regen';
     return null;
   }
 
@@ -836,7 +834,7 @@
         actions.appendChild(saveDraftBtn);
       }
 
-      const pickShortcutLabels = ['⌘J', '⌘K', '⌘L'];
+      const pickShortcutLabels = ['⌥J', '⌥K', '⌥L'];
       const pickHint = pickShortcutLabels[idx] || `#${idx + 1}`;
       const useBtn = document.createElement('button');
       useBtn.type = 'button';
@@ -3354,7 +3352,7 @@
 
       if (!target) {
         setCruisePillStatus('🚀 已到底部，请先下滚');
-        setTimeout(() => setCruisePillStatus('🚀 下一条 (⌘Space)'), 1800);
+        setTimeout(() => setCruisePillStatus('🚀 下一条 (⌥Space)'), 1800);
         return;
       }
 
@@ -3365,7 +3363,7 @@
 
       const replyBtn = target.querySelector('[data-testid="reply"]');
       if (!replyBtn) {
-        setCruisePillStatus('🚀 下一条 (⌘Space)');
+        setCruisePillStatus('🚀 下一条 (⌥Space)');
         return;
       }
 
@@ -3392,10 +3390,10 @@
 
       if (genBtn) {
         genBtn.click();
-        setCruisePillStatus('✨ ⌘J/K/L 选，⌘Enter 发');
-        setTimeout(() => setCruisePillStatus('🚀 下一条 (⌘Space)'), 2600);
+        setCruisePillStatus('✨ ⌥J/K/L 选，⌘Enter 发');
+        setTimeout(() => setCruisePillStatus('🚀 下一条 (⌥Space)'), 2600);
       } else {
-        setCruisePillStatus('🚀 下一条 (⌘Space)');
+        setCruisePillStatus('🚀 下一条 (⌥Space)');
       }
     } finally {
       cruiseBusy = false;
@@ -3432,8 +3430,8 @@
     cruisePill = document.createElement('button');
     cruisePill.type = 'button';
     cruisePill.className = 'xtr-cruise-pill';
-    cruisePill.textContent = '🚀 下一条 (⌘Space)';
-    cruisePill.title = '半自动极速巡航：⌘Space 下一条并生成｜⌘J/K/L 秒选填入｜⌘R 换一批｜⌘Enter 你自己发送';
+    cruisePill.textContent = '🚀 下一条 (⌥Space)';
+    cruisePill.title = '半自动极速巡航：⌥Space 下一条并生成｜⌥J/K/L 秒选填入｜⌥R 换一批｜⌘Enter 你自己发送';
     cruisePill.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();

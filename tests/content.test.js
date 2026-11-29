@@ -252,15 +252,28 @@ describe('content.js helpers & continuation state', () => {
   });
 
   describe('semi-auto keyboard cruise helpers', () => {
-    it('parses single Space outside textboxes and Cmd+J/K/L/R shortcuts cleanly', () => {
+    it('parses single Space, bare 1/2/3 when candidates visible & box empty, and Ctrl+J/K/L/R while ignoring key repeat', () => {
       assert.equal(content.parseCruiseShortcut({ altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Space', target: { tagName: 'BODY' } }), 'next');
+      assert.equal(content.parseCruiseShortcut({ repeat: true, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Space', target: { tagName: 'BODY' } }), null);
       assert.equal(content.parseCruiseShortcut({ altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Space', target: { tagName: 'DIV', isContentEditable: true } }), null);
-      assert.equal(content.parseCruiseShortcut({ altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Space', target: { tagName: 'TEXTAREA' } }), null);
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyJ' }), 'pick_0');
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyK' }), 'pick_1');
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyL' }), 'pick_2');
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyR' }), 'regen');
-      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'Space' }), null);
+      assert.equal(
+        content.parseCruiseShortcut(
+          { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Digit1' },
+          { hasVisibleCandidates: true, isActiveBoxEmpty: true }
+        ),
+        'pick_0'
+      );
+      assert.equal(
+        content.parseCruiseShortcut(
+          { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Digit2' },
+          { hasVisibleCandidates: true, isActiveBoxEmpty: false }
+        ),
+        null
+      );
+      assert.equal(content.parseCruiseShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, code: 'KeyJ' }), 'pick_0');
+      assert.equal(content.parseCruiseShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, code: 'KeyK' }), 'pick_1');
+      assert.equal(content.parseCruiseShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, code: 'KeyL' }), 'pick_2');
+      assert.equal(content.parseCruiseShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, code: 'KeyR' }), 'regen');
     });
 
     it('picks next unvisited timeline tweet by stable status ID (survives React DOM recycling) and skips above-viewport tweets', () => {

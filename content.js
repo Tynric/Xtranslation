@@ -477,16 +477,26 @@
     return false;
   }
 
-  function parseCruiseShortcut(e) {
-    if (!e) return null;
+  function parseCruiseShortcut(e, { hasVisibleCandidates = false, isActiveBoxEmpty = false } = {}) {
+    if (!e || e.repeat) return null;
     const code = e.code || '';
+    const noMods = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+
     // Single Space when NOT typing in an editable field -> next tweet
-    if (code === 'Space' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    if (code === 'Space' && noMods) {
       if (!isEditableEventTarget(e.target)) return 'next';
       return null;
     }
-    // Primary macOS Command bindings: Cmd+J/K/L (pick 1/2/3), Cmd+R (regen)
-    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+
+    // Single 1/2/3 when candidates are visible AND the reply box is still empty -> instant pick!
+    if (noMods && hasVisibleCandidates && isActiveBoxEmpty) {
+      if (code === 'Digit1') return 'pick_0';
+      if (code === 'Digit2') return 'pick_1';
+      if (code === 'Digit3') return 'pick_2';
+    }
+
+    // Zero-conflict macOS Control bindings: Ctrl+J/K/L (pick 1/2/3), Ctrl+R (regen)
+    if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       if (code === 'KeyJ') return 'pick_0';
       if (code === 'KeyK') return 'pick_1';
       if (code === 'KeyL') return 'pick_2';
@@ -851,7 +861,7 @@
         actions.appendChild(saveDraftBtn);
       }
 
-      const pickShortcutLabels = ['⌘J', '⌘K', '⌘L'];
+      const pickShortcutLabels = ['1 / ⌃J', '2 / ⌃K', '3 / ⌃L'];
       const pickHint = pickShortcutLabels[idx] || `#${idx + 1}`;
       const useBtn = document.createElement('button');
       useBtn.type = 'button';
@@ -3323,6 +3333,7 @@
   const visitedCruiseTweets = new Set();
   let cruisePill = null;
   let cruiseBusy = false;
+  let lastCruiseTriggerAt = 0;
 
   function markCruiseTweetVisited(article) {
     if (!article) return;
@@ -3345,7 +3356,9 @@
   }
 
   async function triggerNextCruiseTweet() {
-    if (cruiseBusy) return;
+    const now = Date.now();
+    if (cruiseBusy || now - lastCruiseTriggerAt < 700) return;
+    lastCruiseTriggerAt = now;
     cruiseBusy = true;
     setCruisePillStatus('🚀 定位下一条...', true);
 
@@ -3355,15 +3368,15 @@
         const closeBtn = existingDialog.querySelector('[data-testid="app-bar-close"]');
         if (closeBtn) {
           closeBtn.click();
-          await new Promise((r) => setTimeout(r, 180));
+          await new Promise((r) => setTimeout(r, 220));
         }
       }
 
       const queryArticles = () => Array.from(document.querySelectorAll('main article[data-testid="tweet"]'));
       let target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets);
       if (!target) {
-        window.scrollBy({ top: 680, behavior: 'smooth' });
-        await new Promise((r) => setTimeout(r, 480));
+        window.scrollBy({ top: 420, behavior: 'smooth' });
+        await new Promise((r) => setTimeout(r, 520));
         target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets);
       }
 
@@ -3376,7 +3389,7 @@
       markCruiseTweetVisited(target);
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       target.classList.add('xtr-cruise-highlight');
-      setTimeout(() => target.classList.remove('xtr-cruise-highlight'), 1800);
+      setTimeout(() => target.classList.remove('xtr-cruise-highlight'), 2000);
 
       const replyBtn = target.querySelector('[data-testid="reply"]');
       if (!replyBtn) {
@@ -3384,7 +3397,8 @@
         return;
       }
 
-      await new Promise((r) => setTimeout(r, 160));
+      // Let smooth scroll settle before opening the reply modal so the page doesn't feel jumpy
+      await new Promise((r) => setTimeout(r, 380));
       replyBtn.click();
       setCruisePillStatus('⚡ 等待生成...', true);
 
@@ -3407,7 +3421,7 @@
 
       if (genBtn) {
         genBtn.click();
-        setCruisePillStatus('✨ ⌘J/K/L 选，⌘Enter 发');
+        setCruisePillStatus('✨ 按 1/2/3 或 ⌃J/K/L 选');
         setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2600);
       } else {
         setCruisePillStatus('🚀 下一条 (Space)');
@@ -3448,7 +3462,7 @@
     cruisePill.type = 'button';
     cruisePill.className = 'xtr-cruise-pill';
     cruisePill.textContent = '🚀 下一条 (Space)';
-    cruisePill.title = '半自动极速巡航：Space 下一条并生成｜⌘J/K/L 秒选填入｜⌘R 换一批｜⌘Enter 你自己发送';
+    cruisePill.title = '半自动极速巡航：Space 下一条并生成｜1/2/3 或 ⌃J/K/L 秒选填入｜⌃R 换一批｜⌘Enter 你自己发送';
     cruisePill.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -3458,11 +3472,23 @@
     return cruisePill;
   }
 
+  function getCruiseShortcutContext() {
+    const dialog = document.querySelector('div[role="dialog"]');
+    const scope = dialog || document;
+    const panels = Array.from(scope.querySelectorAll('.xtr-candidates-panel')).filter(
+      (p) => p.style.display !== 'none' && p.offsetParent !== null
+    );
+    const hasVisibleCandidates = panels.length > 0;
+    const tb = scope.querySelector('[data-testid^="tweetTextarea_"][contenteditable="true"]');
+    const isActiveBoxEmpty = !tb || !(tb.innerText || '').trim();
+    return { hasVisibleCandidates, isActiveBoxEmpty };
+  }
+
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener(
       'keydown',
       (e) => {
-        const action = parseCruiseShortcut(e);
+        const action = parseCruiseShortcut(e, getCruiseShortcutContext());
         if (!action) return;
         if (action === 'next') {
           e.preventDefault();

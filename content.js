@@ -24,6 +24,7 @@
     videoGenEnabled: false,
     autoTranslate: false,
     showSlangNotes: true,
+    humanQuirks: true,
     defaultTone: 'mix',
     defaultLength: 'auto'
   };
@@ -226,15 +227,25 @@
 
   function extractReplyContextPayload(textbox, pathname = '') {
     const seen = new Set();
-    const snippets = [];
+    const entries = [];
     const seenImg = new Set();
     const images = [];
 
-    const pushSnippet = (author, txt) => {
+    const formatEntry = (author, txt, card = '') => {
+      const base = author ? `${author}: ${txt}` : txt;
+      return card ? `${base}\n[卡片]: ${card}` : base;
+    };
+
+    const pushEntry = (author, txt, card = '') => {
       const clean = (txt || '').trim();
-      if (!clean || seen.has(clean)) return;
-      seen.add(clean);
-      snippets.push(author ? `${author}: ${clean}` : clean);
+      const cleanCard = (card || '').trim();
+      const key = clean || cleanCard;
+      if (!key || seen.has(key)) return null;
+      seen.add(key);
+      const formatted = clean ? formatEntry(author, clean, cleanCard) : `[卡片]: ${cleanCard}`;
+      const item = { author: author || '', text: clean, card: cleanCard, formatted };
+      entries.push(item);
+      return item;
     };
 
     const pushImages = (el) => {
@@ -246,35 +257,111 @@
       }
     };
 
+    const buildLayeredContext = (bgItems, targetItem) => {
+      const blocks = [];
+      if (bgItems.length > 0) {
+        blocks.push(
+          `[原主贴背景（仅作参考，不要跑去回复主贴）]\n${bgItems.map((it) => it.formatted).join('\n---\n')}`
+        );
+      }
+      if (targetItem) {
+        blocks.push(`[正在直接回复的对方评论（请直接针对这条留言接话）]\n${targetItem.formatted}`);
+      }
+      return blocks.join('\n---\n');
+    };
+
+    const articleIndicatesReply = (el) => {
+      const raw = (el?.innerText || el?.textContent || '').trim();
+      return /(?:Replying to|回复)\s*@/i.test(raw);
+    };
+
+    const currentPath = pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
+
     // 1. Inside a Reply or Quote Tweet Modal (div[role="dialog"])
     const dialog = textbox?.closest?.('div[role="dialog"]');
     if (dialog) {
+      let dialogHasReplyIndicator = false;
       dialog.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+        if (articleIndicatesReply(article)) dialogHasReplyIndicator = true;
         const textEl = article.querySelector('[data-testid="tweetText"]');
-        if (textEl) {
-          pushSnippet(getTweetAuthor(article), extractTextWithEmojis(textEl));
-        }
+        const txt = textEl ? extractTextWithEmojis(textEl) : '';
         const card = extractCardText(article);
-        if (card) pushSnippet('[卡片]', card);
+        if (txt || card) {
+          pushEntry(getTweetAuthor(article), txt, card);
+        }
         pushImages(article);
       });
 
       dialog.querySelectorAll('[data-testid="tweetText"]').forEach((textEl) => {
         if (textbox.contains?.(textEl)) return;
-        const card = textEl.closest?.('div[role="link"]') || textEl.closest?.('article');
-        const authorEl = card?.querySelector?.('div[dir="ltr"] span');
+        const cardEl = textEl.closest?.('div[role="link"]') || textEl.closest?.('article');
+        const authorEl = cardEl?.querySelector?.('div[dir="ltr"] span');
         const author = authorEl && authorEl.textContent?.startsWith('@') ? authorEl.textContent.trim() : '';
-        pushSnippet(author, extractTextWithEmojis(textEl));
-        if (card) pushImages(card);
+        pushEntry(author, extractTextWithEmojis(textEl));
+        if (cardEl) pushImages(cardEl);
       });
 
-      if (snippets.length > 0 || images.length > 0) {
-        return { context: snippets.slice(-3).join('\n---\n'), images };
+      if (entries.length > 0 || images.length > 0) {
+        // When replying to a comment via modal opened on a /status/... detail page,
+        // also pull the main OP post from <main> as background context if distinct.
+        let mainOpEntry = null;
+        if (entries.length === 1 && currentPath.includes('/status/') && typeof document !== 'undefined') {
+          const firstMainTweet = document.querySelector('main article[data-testid="tweet"]');
+          if (firstMainTweet && !dialog.contains?.(firstMainTweet)) {
+            const opTextEl = firstMainTweet.querySelector('[data-testid="tweetText"]');
+            const opTxt = opTextEl ? extractTextWithEmojis(opTextEl).trim() : '';
+            if (opTxt && !seen.has(opTxt)) {
+              const opAuthor = getTweetAuthor(firstMainTweet);
+              const opCard = extractCardText(firstMainTweet);
+              mainOpEntry = {
+                author: opAuthor,
+                text: opTxt,
+                card: opCard,
+                formatted: formatEntry(opAuthor, opTxt, opCard)
+              };
+            }
+          }
+        }
+
+        const recent = entries.slice(-3);
+        if (mainOpEntry) {
+          const targetItem = recent[recent.length - 1];
+          return {
+            context: buildLayeredContext([mainOpEntry], targetItem),
+            images,
+            replyTarget: targetItem.formatted,
+            isReplyToComment: true
+          };
+        }
+        if (recent.length >= 2) {
+          const targetItem = recent[recent.length - 1];
+          const bgItems = recent.slice(0, -1);
+          return {
+            context: buildLayeredContext(bgItems, targetItem),
+            images,
+            replyTarget: targetItem.formatted,
+            isReplyToComment: true
+          };
+        }
+        if (recent.length === 1 && dialogHasReplyIndicator) {
+          const targetItem = recent[0];
+          return {
+            context: buildLayeredContext([], targetItem),
+            images,
+            replyTarget: targetItem.formatted,
+            isReplyToComment: true
+          };
+        }
+        return {
+          context: recent.map((it) => it.formatted).join('\n---\n'),
+          images,
+          replyTarget: recent[0]?.formatted || '',
+          isReplyToComment: false
+        };
       }
     }
 
     // 2. Inline reply on a tweet detail page (/status/...)
-    const currentPath = pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
     if (currentPath.includes('/status/') && typeof document !== 'undefined') {
       const allTweets = Array.from(document.querySelectorAll('main article[data-testid="tweet"]'));
       const preceding = [];
@@ -283,20 +370,35 @@
           preceding.push(article);
         }
       }
-      const recent = preceding.slice(-3);
-      for (const article of recent) {
+      const recentArticles = preceding.slice(-3);
+      for (const article of recentArticles) {
         const textEl = article.querySelector('[data-testid="tweetText"]');
-        if (textEl) {
-          pushSnippet(getTweetAuthor(article), extractTextWithEmojis(textEl));
-        }
+        const txt = textEl ? extractTextWithEmojis(textEl) : '';
         const card = extractCardText(article);
-        if (card) pushSnippet('[卡片]', card);
+        if (txt || card) {
+          pushEntry(getTweetAuthor(article), txt, card);
+        }
       }
-      if (recent.length > 0) {
-        pushImages(recent[recent.length - 1]);
+      if (recentArticles.length > 0) {
+        pushImages(recentArticles[recentArticles.length - 1]);
       }
-      if (snippets.length > 0 || images.length > 0) {
-        return { context: snippets.join('\n---\n'), images };
+      if (entries.length > 0 || images.length > 0) {
+        if (entries.length >= 2) {
+          const targetItem = entries[entries.length - 1];
+          const bgItems = entries.slice(0, -1);
+          return {
+            context: buildLayeredContext(bgItems, targetItem),
+            images,
+            replyTarget: targetItem.formatted,
+            isReplyToComment: true
+          };
+        }
+        return {
+          context: entries.map((it) => it.formatted).join('\n---\n'),
+          images,
+          replyTarget: entries[0]?.formatted || '',
+          isReplyToComment: false
+        };
       }
     }
 
@@ -308,12 +410,18 @@
       const quotedCard = composeContainer.querySelector('div[role="link"]');
       const quoted = quotedCard?.querySelector?.('[data-testid="tweetText"]');
       if (quoted && !textbox.contains?.(quoted)) {
-        pushSnippet('', extractTextWithEmojis(quoted));
+        pushEntry('', extractTextWithEmojis(quoted));
         pushImages(quotedCard);
       }
     }
 
-    return { context: snippets.slice(-3).join('\n---\n'), images };
+    const recent = entries.slice(-3);
+    return {
+      context: recent.map((it) => it.formatted).join('\n---\n'),
+      images,
+      replyTarget: recent[recent.length - 1]?.formatted || '',
+      isReplyToComment: false
+    };
   }
 
   function normalizeComparableText(text) {
@@ -483,6 +591,16 @@
     }
     if (changes.showSlangNotes) {
       SETTINGS.showSlangNotes = Boolean(changes.showSlangNotes.newValue);
+    }
+    if (changes.humanQuirks) {
+      SETTINGS.humanQuirks = Boolean(changes.humanQuirks.newValue);
+      for (const fn of sessionSyncListeners) {
+        try {
+          fn();
+        } catch {
+          // ignore
+        }
+      }
     }
     if (changes.defaultTone) {
       SETTINGS.defaultTone = normalizeStance(changes.defaultTone.newValue);
@@ -1685,6 +1803,35 @@
     const stanceSelect = buildStanceSelect();
     const lengthSelect = buildLengthSelect();
 
+    const quirksChip = document.createElement('button');
+    quirksChip.type = 'button';
+    quirksChip.className = 'xtr-continue-chip';
+    quirksChip.style.display = 'inline-flex';
+    const syncQuirksChip = () => {
+      const on = SETTINGS.humanQuirks !== false;
+      quirksChip.textContent = on ? '✍️ 手滑开' : '✍️ 手滑关';
+      quirksChip.classList.toggle('is-active', on);
+      quirksChip.title = on
+        ? '已开启真人手滑感（偶尔漏标点/轻微同音字），点击关闭'
+        : '已关闭真人手滑感（规范书写），点击开启';
+    };
+    syncQuirksChip();
+    quirksChip.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      SETTINGS.humanQuirks = !(SETTINGS.humanQuirks !== false);
+      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+        chrome.storage.sync.set({ humanQuirks: SETTINGS.humanQuirks });
+      }
+      for (const fn of sessionSyncListeners) {
+        try {
+          fn();
+        } catch {
+          // ignore
+        }
+      }
+    });
+
     const mainBtn = document.createElement('button');
     mainBtn.type = 'button';
     mainBtn.className = 'xtr-compose-btn';
@@ -1715,7 +1862,7 @@
     candidatesPanel.style.display = 'none';
 
     const refreshDynamicUI = () => {
-      const { context, images } = extractReplyContextPayload(textbox);
+      const { context, images, isReplyToComment, replyTarget } = extractReplyContextPayload(textbox);
       const currentText = (textbox.innerText || '').trim();
       const hasDraft = Boolean(currentText && hasChinese(currentText));
 
@@ -1724,7 +1871,11 @@
       }
       directBtn.style.display = !isChineseRegion() && (hasDraft || originalDrafts.has(textbox)) ? 'inline-flex' : 'none';
 
-      if (images.length > 0) {
+      if (isReplyToComment) {
+        contextBadge.textContent = images.length > 0 ? `💬 回复留言+${images.length}图` : '💬 回复留言';
+        contextBadge.title = `已锁定对方留言：\n${(replyTarget || context || '').slice(0, 260)}`;
+        contextBadge.style.display = 'inline-flex';
+      } else if (images.length > 0) {
         contextBadge.textContent = `🖼️+${images.length}图`;
         contextBadge.title = `已关联主贴图文语境（含 ${images.length} 张图）：\n${(context || '').slice(0, 240)}`;
         contextBadge.style.display = 'inline-flex';
@@ -1744,6 +1895,7 @@
     sessionSyncListeners.add(() => {
       stanceSelect.value = SESSION_STATE.lastStance;
       lengthSelect.value = SESSION_STATE.lastLength;
+      syncQuirksChip();
       syncContinue();
     });
 
@@ -1765,7 +1917,7 @@
         return;
       }
 
-      const { context, images } = extractReplyContextPayload(textbox);
+      const { context, images, isReplyToComment } = extractReplyContextPayload(textbox);
       refreshDynamicUI();
 
       directBtn.disabled = true;
@@ -1780,7 +1932,9 @@
           images,
           stance: stanceSelect.value,
           length: lengthSelect.value,
-          continuation: getActiveContinuation()
+          continuation: getActiveContinuation(),
+          humanQuirks: SETTINGS.humanQuirks !== false,
+          isReplyToComment
         });
 
         replaceEditorText(textbox, english);
@@ -1801,7 +1955,7 @@
       const currentText = (textbox.innerText || '').trim();
       const hasDraft = Boolean(currentText && hasChinese(currentText));
       const sourceChinese = hasDraft ? getSourceChinese() : '';
-      const { context, images } = extractReplyContextPayload(textbox);
+      const { context, images, isReplyToComment } = extractReplyContextPayload(textbox);
       const continuation = getActiveContinuation();
 
       if (!sourceChinese && !context && images.length === 0 && !continuation) {
@@ -1824,7 +1978,9 @@
           images,
           stance: stanceSelect.value,
           length: lengthSelect.value,
-          continuation
+          continuation,
+          humanQuirks: SETTINGS.humanQuirks !== false,
+          isReplyToComment
         });
 
         renderCandidateCards(candidatesPanel, payload, {
@@ -2823,6 +2979,7 @@
 
     leftGroup.appendChild(stanceSelect);
     leftGroup.appendChild(lengthSelect);
+    leftGroup.appendChild(quirksChip);
     leftGroup.appendChild(mainBtn);
     leftGroup.appendChild(directBtn);
     leftGroup.appendChild(writerToggleBtn);

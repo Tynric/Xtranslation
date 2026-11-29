@@ -121,6 +121,48 @@ describe('content.js helpers & continuation state', () => {
       assert.match(payload.context, /@dev_hot_take: Hot take: TypeScript is overrated\./);
       assert.equal(payload.images.length, 1);
       assert.equal(payload.images[0].url, 'https://pbs.twimg.com/media/ts.png');
+      assert.equal(payload.isReplyToComment, false);
+    });
+
+    it('separates OP background from target comment when replying to a comment modal on /status/ page', () => {
+      const makeTweetArticle = (handle, text) => ({
+        innerText: `${handle} ${text}`,
+        querySelector: (sel) => {
+          if (sel === '[data-testid="tweetText"]') return { childNodes: [{ nodeType: 3, textContent: text }] };
+          return null;
+        },
+        querySelectorAll: (sel) => {
+          if (sel === 'div[data-testid="User-Name"] a[href^="/"]') {
+            return [{ getAttribute: () => `/${handle.replace(/^@/, '')}` }];
+          }
+          return [];
+        }
+      });
+
+      const opArticle = makeTweetArticle('@me', 'Just shipped v1.2 of my X extension!');
+      const commenterArticle = makeTweetArticle('@alice', 'Congrats! Does it work for Chinese tweets too?');
+
+      globalThis.document = {
+        querySelector: (sel) => (sel === 'main article[data-testid="tweet"]' ? opArticle : null),
+        querySelectorAll: () => [opArticle]
+      };
+
+      const fakeDialog = {
+        contains: (node) => node === commenterArticle,
+        querySelectorAll: (sel) => (sel === 'article[data-testid="tweet"]' ? [commenterArticle] : [])
+      };
+      const fakeTextbox = {
+        closest: (sel) => (sel === 'div[role="dialog"]' ? fakeDialog : null),
+        contains: () => false
+      };
+
+      const payload = content.extractReplyContextPayload(fakeTextbox, '/me/status/123456');
+      assert.equal(payload.isReplyToComment, true);
+      assert.match(payload.replyTarget, /@alice: Congrats! Does it work for Chinese tweets too\?/);
+      assert.match(payload.context, /\[原主贴背景（仅作参考，不要跑去回复主贴）\]/);
+      assert.match(payload.context, /@me: Just shipped v1\.2 of my X extension!/);
+      assert.match(payload.context, /\[正在直接回复的对方评论（请直接针对这条留言接话）\]/);
+      assert.match(payload.context, /@alice: Congrats! Does it work for Chinese tweets too\?/);
     });
   });
 

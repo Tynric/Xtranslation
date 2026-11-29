@@ -61,6 +61,7 @@ const els = {
   videoGenModel: document.getElementById('videoGenModel'),
   autoTranslate: document.getElementById('autoTranslate'),
   showSlangNotes: document.getElementById('showSlangNotes'),
+  humanQuirks: document.getElementById('humanQuirks'),
   saveBtn: document.getElementById('saveBtn'),
   testBtn: document.getElementById('testBtn'),
   clearCacheBtn: document.getElementById('clearCacheBtn'),
@@ -146,7 +147,8 @@ function loadSettings() {
       videoGenApiKey: '',
       videoGenModel: '',
       autoTranslate: false,
-      showSlangNotes: true
+      showSlangNotes: true,
+      humanQuirks: true
     },
     (items) => {
       els.targetRegion.value = items.targetRegion === 'zh' ? 'zh' : 'en';
@@ -181,6 +183,7 @@ function loadSettings() {
       els.videoGenModel.value = items.videoGenModel || '';
       els.autoTranslate.checked = Boolean(items.autoTranslate);
       els.showSlangNotes.checked = Boolean(items.showSlangNotes);
+      if (els.humanQuirks) els.humanQuirks.checked = items.humanQuirks !== false;
       syncRegionUI();
     }
   );
@@ -218,7 +221,8 @@ function saveSettings(silent = false) {
       videoGenApiKey: els.videoGenApiKey.value.trim(),
       videoGenModel: els.videoGenModel.value.trim(),
       autoTranslate: els.autoTranslate.checked,
-      showSlangNotes: els.showSlangNotes.checked
+      showSlangNotes: els.showSlangNotes.checked,
+      humanQuirks: els.humanQuirks ? els.humanQuirks.checked : true
     };
     chrome.storage.sync.set(data, () => {
       if (!silent) {

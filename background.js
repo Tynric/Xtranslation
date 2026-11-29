@@ -339,7 +339,9 @@ async function translateChineseToAmericanEnglish({
   stance,
   tone,
   length = 'auto',
-  continuation = null
+  continuation = null,
+  humanQuirks,
+  isReplyToComment = false
 }) {
   const settings = await getSettings();
   const resolvedImages = await resolveImagesForLLM(images);
@@ -351,7 +353,9 @@ async function translateChineseToAmericanEnglish({
     length: length || settings.defaultLength,
     continuation,
     glossary: settings.glossary,
-    persona: settings.effectivePersona
+    persona: settings.effectivePersona,
+    humanQuirks: typeof humanQuirks === 'boolean' ? humanQuirks : Boolean(settings.humanQuirks),
+    isReplyToComment: Boolean(isReplyToComment)
   });
 
   const { content: english } = await callLLM(messages, { temperature: 0.4, jsonMode: false });
@@ -365,7 +369,9 @@ async function generateReplyCandidates({
   stance,
   tone,
   length = 'auto',
-  continuation = null
+  continuation = null,
+  humanQuirks,
+  isReplyToComment = false
 }) {
   if ((!context || !context.trim()) && (!idea || !idea.trim()) && (!images || images.length === 0)) {
     throw new Error('未检测到原推文语境，请先输入中文想法或打开回复框');
@@ -383,7 +389,9 @@ async function generateReplyCandidates({
     continuation,
     glossary: settings.glossary,
     persona: settings.effectivePersona,
-    region
+    region,
+    humanQuirks: typeof humanQuirks === 'boolean' ? humanQuirks : Boolean(settings.humanQuirks),
+    isReplyToComment: Boolean(isReplyToComment)
   });
 
   const { content: raw, visionFallback } = await callLLM(messages, { temperature: 0.72, jsonMode: true });
@@ -825,7 +833,9 @@ async function handleMessage(message) {
       stance: message.stance,
       tone: message.tone,
       length: message.length,
-      continuation: message.continuation || null
+      continuation: message.continuation || null,
+      humanQuirks: message.humanQuirks,
+      isReplyToComment: Boolean(message.isReplyToComment)
     });
   }
   if (message.type === 'TRANSLATE_COMPOSE_CANDIDATES') {
@@ -836,7 +846,9 @@ async function handleMessage(message) {
       stance: message.stance,
       tone: message.tone,
       length: message.length,
-      continuation: message.continuation || null
+      continuation: message.continuation || null,
+      humanQuirks: message.humanQuirks,
+      isReplyToComment: Boolean(message.isReplyToComment)
     });
   }
   if (message.type === 'GENERATE_AUTO_REPLIES') {
@@ -847,7 +859,9 @@ async function handleMessage(message) {
       stance: message.stance,
       tone: message.tone,
       length: message.length,
-      continuation: message.continuation || null
+      continuation: message.continuation || null,
+      humanQuirks: message.humanQuirks,
+      isReplyToComment: Boolean(message.isReplyToComment)
     });
   }
   if (message.type === 'GENERATE_QUOTE_REMIX') {

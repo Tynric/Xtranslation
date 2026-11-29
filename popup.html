@@ -438,9 +438,11 @@
             <label for="defaultTone">默认回复立场</label>
             <select id="defaultTone">
               <option value="mix">智能混搭</option>
+              <option value="agree">认同接话</option>
+              <option value="neutral">中立随和</option>
+              <option value="witty">幽默玩梗</option>
               <option value="contrarian">挑刺引战</option>
               <option value="alternative">另类视角</option>
-              <option value="witty">幽默玩梗</option>
               <option value="insight">深度补充</option>
               <option value="casual">日常友好</option>
             </select>
@@ -448,11 +450,16 @@
           <div class="field">
             <label for="defaultLength">默认回复篇幅</label>
             <select id="defaultLength">
+              <option value="micro">极短 · 10字内</option>
               <option value="auto">长短适中</option>
               <option value="short">短评</option>
               <option value="medium">中长评</option>
             </select>
           </div>
+        </div>
+        <div class="toggle-row" id="humanQuirksRow">
+          <label for="humanQuirks">真人手滑感（偶尔漏标点 / 轻微同音字）</label>
+          <input type="checkbox" class="switch" id="humanQuirks" checked />
         </div>
         <div class="toggle-row" id="autoTranslateRow">
           <label for="autoTranslate">滚动时自动翻译英文推文</label>

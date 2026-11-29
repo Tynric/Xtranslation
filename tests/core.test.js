@@ -123,8 +123,8 @@ describe('lib/core.js', () => {
         }
       });
       assert.match(msgs[0].content, /devil's advocate|blind spot/i);
-      assert.match(msgs[0].content, /2–4 sentences/);
-      assert.match(msgs[0].content, /Anti-AI & Native Slang Rules/);
+      assert.match(msgs[0].content, /2–3 brief sentences/);
+      assert.match(msgs[0].content, /Anti-AI & Anti-Over-Polished Rules/);
       assert.match(msgs[0].content, /post_takeaway/);
       assert.match(msgs[1].content, /Previous Reply \/ Selected Candidate to Continue From/);
       assert.match(msgs[1].content, /Everyone says this until prod breaks at 3am/);
@@ -242,6 +242,42 @@ describe('lib/core.js', () => {
         region: 'en'
       });
       assert.match(replyMsgs[0].content, /讨厌纯套壳吹牛/);
+    });
+
+    it('supports micro (<10 chars) length, reply-to-comment targeting, anti-over-polished rules, and humanQuirks toggle', () => {
+      assert.equal(core.normalizeLength('micro'), 'micro');
+      assert.equal(core.normalizeStance('agree'), 'agree');
+      assert.equal(core.normalizeStance('neutral'), 'neutral');
+
+      const zhCommentContext =
+        '[原主贴背景（仅作参考，不要跑去回复主贴）]\n@me: 我今天做了一个新插件\n---\n[正在直接回复的对方评论（请直接针对这条留言接话）]\n@friend: 这玩意儿看着挺实用啊';
+
+      const zhMsgs = core.buildReplyCandidatesMessages({
+        context: zhCommentContext,
+        stance: 'mix',
+        length: 'micro',
+        region: 'zh',
+        humanQuirks: true
+      });
+      assert.match(zhMsgs[0].content, /10 个字以内/);
+      assert.match(zhMsgs[0].content, /直接对着评论者的这句话来回复/);
+      assert.match(zhMsgs[0].content, /认同接话/);
+      assert.match(zhMsgs[0].content, /中立随和/);
+      assert.match(zhMsgs[0].content, /开玩笑/);
+      assert.match(zhMsgs[0].content, /严禁把话说得太饱满/);
+      assert.match(zhMsgs[0].content, /真人手滑感（已开启）/);
+
+      const enCleanMsgs = core.buildReplyCandidatesMessages({
+        context: zhCommentContext,
+        stance: 'mix',
+        length: 'micro',
+        region: 'en',
+        humanQuirks: false
+      });
+      assert.match(enCleanMsgs[0].content, /ULTRA-SHORT ONLY/);
+      assert.match(enCleanMsgs[0].content, /CRITICAL REPLY TARGET RULE/);
+      assert.match(enCleanMsgs[0].content, /NEVER over-explain/);
+      assert.doesNotMatch(enCleanMsgs[0].content, /Human Mobile-Typing Quirks/);
     });
   });
 });

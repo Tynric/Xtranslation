@@ -466,15 +466,33 @@
     container.appendChild(errDiv);
   }
 
+  function isEditableEventTarget(target) {
+    if (!target) return false;
+    const tag = String(target.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (target.isContentEditable) return true;
+    if (typeof target.closest === 'function' && target.closest('[contenteditable="true"], input, textarea, select')) {
+      return true;
+    }
+    return false;
+  }
+
   function parseCruiseShortcut(e) {
-    if (!e || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
+    if (!e) return null;
     const code = e.code || '';
-    // Zero-conflict macOS Option bindings: Option+Space (next), Option+J/K/L (pick 1/2/3), Option+R (regen)
-    if (code === 'Space') return 'next';
-    if (code === 'KeyJ') return 'pick_0';
-    if (code === 'KeyK') return 'pick_1';
-    if (code === 'KeyL') return 'pick_2';
-    if (code === 'KeyR') return 'regen';
+    // Single Space when NOT typing in an editable field -> next tweet
+    if (code === 'Space' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      if (!isEditableEventTarget(e.target)) return 'next';
+      return null;
+    }
+    // Zero-conflict macOS Option bindings: Option+Space (next even in textbox), Option+J/K/L (pick 1/2/3), Option+R (regen)
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      if (code === 'Space') return 'next';
+      if (code === 'KeyJ') return 'pick_0';
+      if (code === 'KeyK') return 'pick_1';
+      if (code === 'KeyL') return 'pick_2';
+      if (code === 'KeyR') return 'regen';
+    }
     return null;
   }
 
@@ -3352,7 +3370,7 @@
 
       if (!target) {
         setCruisePillStatus('🚀 已到底部，请先下滚');
-        setTimeout(() => setCruisePillStatus('🚀 下一条 (⌥Space)'), 1800);
+        setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 1800);
         return;
       }
 
@@ -3363,7 +3381,7 @@
 
       const replyBtn = target.querySelector('[data-testid="reply"]');
       if (!replyBtn) {
-        setCruisePillStatus('🚀 下一条 (⌥Space)');
+        setCruisePillStatus('🚀 下一条 (Space)');
         return;
       }
 
@@ -3391,9 +3409,9 @@
       if (genBtn) {
         genBtn.click();
         setCruisePillStatus('✨ ⌥J/K/L 选，⌘Enter 发');
-        setTimeout(() => setCruisePillStatus('🚀 下一条 (⌥Space)'), 2600);
+        setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2600);
       } else {
-        setCruisePillStatus('🚀 下一条 (⌥Space)');
+        setCruisePillStatus('🚀 下一条 (Space)');
       }
     } finally {
       cruiseBusy = false;
@@ -3430,8 +3448,8 @@
     cruisePill = document.createElement('button');
     cruisePill.type = 'button';
     cruisePill.className = 'xtr-cruise-pill';
-    cruisePill.textContent = '🚀 下一条 (⌥Space)';
-    cruisePill.title = '半自动极速巡航：⌥Space 下一条并生成｜⌥J/K/L 秒选填入｜⌥R 换一批｜⌘Enter 你自己发送';
+    cruisePill.textContent = '🚀 下一条 (Space)';
+    cruisePill.title = '半自动极速巡航：Space 下一条并生成｜⌥J/K/L 秒选填入｜⌥R 换一批｜⌘Enter 你自己发送';
     cruisePill.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();

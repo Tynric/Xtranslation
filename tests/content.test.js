@@ -262,21 +262,31 @@ describe('content.js helpers & continuation state', () => {
       assert.equal(content.parseCruiseShortcut({ metaKey: false, ctrlKey: false, altKey: false, code: 'KeyJ' }), null);
     });
 
-    it('picks next unvisited timeline tweet and skips dialog tweets or tweets without reply button', () => {
-      const makeArticle = ({ inDialog = false, hasReply = true } = {}) => ({
+    it('picks next unvisited timeline tweet by stable status ID (survives React DOM recycling) and skips above-viewport tweets', () => {
+      const makeArticle = ({ inDialog = false, hasReply = true, statusId = '', bottom = 300, height = 200 } = {}) => ({
         closest: (sel) => (sel === 'div[role="dialog"]' && inDialog ? {} : null),
-        querySelector: (sel) => (sel === '[data-testid="reply"]' && hasReply ? {} : null)
+        querySelector: (sel) => {
+          if (sel === '[data-testid="reply"]' && hasReply) return {};
+          if (sel === 'a[href*="/status/"]' && statusId) {
+            return { getAttribute: () => `/user/status/${statusId}` };
+          }
+          return null;
+        },
+        querySelectorAll: () => [],
+        getBoundingClientRect: () => ({ bottom, height })
       });
 
-      const aDialog = makeArticle({ inDialog: true, hasReply: true });
-      const aNoReply = makeArticle({ inDialog: false, hasReply: false });
-      const a1 = makeArticle();
-      const a2 = makeArticle();
-      const visited = new Set([a1]);
+      const aDialog = makeArticle({ inDialog: true, hasReply: true, statusId: '100' });
+      const aNoReply = makeArticle({ inDialog: false, hasReply: false, statusId: '101' });
+      const aAboveViewport = makeArticle({ statusId: '102', bottom: -50, height: 200 });
+      const a1Recycled = makeArticle({ statusId: '103' }); // new DOM object, same statusId!
+      const a2 = makeArticle({ statusId: '104' });
+      const visited = new Set(['id:103']);
 
-      assert.equal(content.pickNextCruiseTweet([aDialog, aNoReply, a1, a2], visited), a2);
-      visited.add(a2);
-      assert.equal(content.pickNextCruiseTweet([aDialog, aNoReply, a1, a2], visited), null);
+      assert.equal(content.getTweetCruiseKey(a1Recycled), 'id:103');
+      assert.equal(content.pickNextCruiseTweet([aDialog, aNoReply, aAboveViewport, a1Recycled, a2], visited), a2);
+      visited.add(content.getTweetCruiseKey(a2));
+      assert.equal(content.pickNextCruiseTweet([aDialog, aNoReply, aAboveViewport, a1Recycled, a2], visited), null);
     });
   });
 });

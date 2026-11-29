@@ -483,14 +483,35 @@
     return null;
   }
 
+  function getTweetCruiseKey(article) {
+    if (!article || typeof article.querySelector !== 'function') return '';
+    const timeLink = article.querySelector('time')?.closest?.('a[href*="/status/"]');
+    const statusLink = timeLink || article.querySelector('a[href*="/status/"]');
+    const href = statusLink?.getAttribute?.('href') || '';
+    const match = href.match(/\/status\/(\d+)/);
+    if (match) return `id:${match[1]}`;
+    const author = getTweetAuthor(article);
+    const textEl = article.querySelector('[data-testid="tweetText"]');
+    const text = textEl ? extractTextWithEmojis(textEl).slice(0, 80) : '';
+    return author || text ? `txt:${author}|${text}` : '';
+  }
+
   function pickNextCruiseTweet(articles, visitedSet) {
     if (!Array.isArray(articles)) return null;
     for (const article of articles) {
       if (!article) continue;
-      if (visitedSet && visitedSet.has(article)) continue;
       if (typeof article.closest === 'function' && article.closest('div[role="dialog"]')) continue;
       const replyBtn = typeof article.querySelector === 'function' ? article.querySelector('[data-testid="reply"]') : null;
       if (!replyBtn) continue;
+      const key = getTweetCruiseKey(article);
+      if (visitedSet) {
+        if (visitedSet.has(article)) continue;
+        if (key && visitedSet.has(key)) continue;
+      }
+      if (typeof article.getBoundingClientRect === 'function') {
+        const rect = article.getBoundingClientRect();
+        if (rect && rect.height > 0 && rect.bottom < 0) continue;
+      }
       return article;
     }
     return null;
@@ -511,6 +532,7 @@
       formatOpsBannerText,
       renderErrorMessage,
       parseCruiseShortcut,
+      getTweetCruiseKey,
       pickNextCruiseTweet,
       recordSelectedCandidate,
       clearLastSelection,
@@ -3286,9 +3308,23 @@
   }
 
   // --- Semi-Auto Keyboard Cruise (Human-in-the-loop: NEVER auto-sends) ---
-  const visitedCruiseTweets = new WeakSet();
+  const visitedCruiseTweets = new Set();
   let cruisePill = null;
   let cruiseBusy = false;
+
+  function markCruiseTweetVisited(article) {
+    if (!article) return;
+    const key = getTweetCruiseKey(article);
+    if (key) {
+      visitedCruiseTweets.add(key);
+      if (visitedCruiseTweets.size > 500) {
+        const first = visitedCruiseTweets.values().next().value;
+        visitedCruiseTweets.delete(first);
+      }
+    } else {
+      visitedCruiseTweets.add(article);
+    }
+  }
 
   function setCruisePillStatus(text, isBusy = false) {
     if (!cruisePill) return;
@@ -3325,7 +3361,7 @@
         return;
       }
 
-      visitedCruiseTweets.add(target);
+      markCruiseTweetVisited(target);
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       target.classList.add('xtr-cruise-highlight');
       setTimeout(() => target.classList.remove('xtr-cruise-highlight'), 1800);

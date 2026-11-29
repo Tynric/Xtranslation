@@ -494,11 +494,29 @@
           <input type="text" id="apiBaseUrl" placeholder="https://api.deepseek.com/v1" />
         </div>
         <div class="field">
-          <label for="apiKey">API Key</label>
+          <label for="activeApiKeySlot">当前使用 API Key（支持双 Key 切换）</label>
+          <select id="activeApiKeySlot">
+            <option value="1">使用 Key 1（主）</option>
+            <option value="2">使用 Key 2（备用）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="apiKey">API Key 1（主）</label>
           <div class="key-row">
-            <input type="password" id="apiKey" placeholder="sk-..." />
+            <input type="password" id="apiKey" placeholder="AIza... / sk-..." />
             <button type="button" id="toggleKeyBtn" class="btn-ghost">显示</button>
           </div>
+        </div>
+        <div class="field">
+          <label for="apiKey2">API Key 2（备用）</label>
+          <div class="key-row">
+            <input type="password" id="apiKey2" placeholder="填第二个 Google / API Key，额度用完自动切" />
+            <button type="button" id="toggleKey2Btn" class="btn-ghost">显示</button>
+          </div>
+        </div>
+        <div class="toggle-row" id="autoSwitchApiKeyRow">
+          <label for="autoSwitchApiKey">额度用完 (429) 时自动切换到另一个 Key</label>
+          <input type="checkbox" class="switch" id="autoSwitchApiKey" checked />
         </div>
       </div>
     </div>

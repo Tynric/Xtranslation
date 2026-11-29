@@ -180,10 +180,24 @@ async function fetchWithTimeout(url, options, timeoutMs = DEFAULT_TIMEOUT_MS) {
   }
 }
 
+function resolveActiveAndBackupKeys(settings) {
+  const clean = (k) => String(k || '').replace(/^Bearer\s+/i, '').trim();
+  const key1 = clean(settings?.apiKey);
+  const key2 = clean(settings?.apiKey2);
+  let activeSlot = settings?.activeApiKeySlot === '2' ? '2' : '1';
+  if (activeSlot === '2' && !key2 && key1) activeSlot = '1';
+  if (activeSlot === '1' && !key1 && key2) activeSlot = '2';
+  const primaryKey = activeSlot === '2' ? key2 : key1;
+  const backupSlot = activeSlot === '2' ? '1' : '2';
+  const backupKey = backupSlot === '2' ? key2 : key1;
+  return { activeSlot, primaryKey, backupSlot, backupKey };
+}
+
 async function callLLM(messages, { temperature, jsonMode = false, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   const settings = await getSettings();
   const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.)/i.test(settings.apiBaseUrl || '');
-  if (!settings.apiKey && !isLocal) {
+  const { primaryKey, backupSlot, backupKey } = resolveActiveAndBackupKeys(settings);
+  if (!primaryKey && !isLocal) {
     throw new Error('请先点击浏览器右上角插件图标，配置 API Key');
   }
 
@@ -201,20 +215,19 @@ async function callLLM(messages, { temperature, jsonMode = false, timeoutMs = DE
     body.response_format = { type: 'json_object' };
   }
 
-  const headers = {
-    'Content-Type': 'application/json'
+  const makeHeaders = (key) => {
+    const h = { 'Content-Type': 'application/json' };
+    if (key) h['Authorization'] = `Bearer ${key}`;
+    return h;
   };
-  const cleanKey = (settings.apiKey || '').replace(/^Bearer\s+/i, '').trim();
-  if (cleanKey) {
-    headers['Authorization'] = `Bearer ${cleanKey}`;
-  }
 
-  const doFetch = (targetUrl, payload) =>
+  let activeKey = primaryKey;
+  const doFetch = (targetUrl, payload, keyOverride = activeKey) =>
     fetchWithTimeout(
       targetUrl,
       {
         method: 'POST',
-        headers,
+        headers: makeHeaders(keyOverride),
         body: JSON.stringify(payload)
       },
       timeoutMs
@@ -222,6 +235,21 @@ async function callLLM(messages, { temperature, jsonMode = false, timeoutMs = DE
 
   let visionFallback = false;
   let response = await doFetch(url, body);
+
+  // Auto-failover to backup API key on 429 (quota/rate limit) if configured
+  if (
+    response.status === 429 &&
+    settings.autoSwitchApiKey !== false &&
+    backupKey &&
+    backupKey !== activeKey
+  ) {
+    activeKey = backupKey;
+    const retryRes = await doFetch(url, body, backupKey);
+    response = retryRes;
+    if (retryRes.ok && typeof chrome !== 'undefined' && chrome.storage?.sync?.set) {
+      chrome.storage.sync.set({ activeApiKeySlot: backupSlot });
+    }
+  }
 
   // If 404 on /chat/completions without /v1, retry with /v1/chat/completions
   if (response.status === 404 && url.endsWith('/chat/completions') && !url.endsWith('/v1/chat/completions')) {

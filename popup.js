@@ -39,7 +39,11 @@ const els = {
   provider: document.getElementById('provider'),
   apiBaseUrl: document.getElementById('apiBaseUrl'),
   apiKey: document.getElementById('apiKey'),
+  apiKey2: document.getElementById('apiKey2'),
+  activeApiKeySlot: document.getElementById('activeApiKeySlot'),
+  autoSwitchApiKey: document.getElementById('autoSwitchApiKey'),
   toggleKeyBtn: document.getElementById('toggleKeyBtn'),
+  toggleKey2Btn: document.getElementById('toggleKey2Btn'),
   model: document.getElementById('model'),
   defaultTone: document.getElementById('defaultTone'),
   defaultLength: document.getElementById('defaultLength'),
@@ -79,6 +83,18 @@ els.toggleKeyBtn.addEventListener('click', () => {
   const isPwd = els.apiKey.type === 'password';
   els.apiKey.type = isPwd ? 'text' : 'password';
   els.toggleKeyBtn.textContent = isPwd ? '隐藏' : '显示';
+});
+
+els.toggleKey2Btn?.addEventListener('click', () => {
+  const isPwd = els.apiKey2.type === 'password';
+  els.apiKey2.type = isPwd ? 'text' : 'password';
+  els.toggleKey2Btn.textContent = isPwd ? '隐藏' : '显示';
+});
+
+els.activeApiKeySlot?.addEventListener('change', () => {
+  saveSettings(true).then(() => {
+    showStatus(`✓ 已切换至 Key ${els.activeApiKeySlot.value}`);
+  });
 });
 
 function showStatus(msg, isError = false) {
@@ -124,6 +140,9 @@ function loadSettings() {
       provider: 'deepseek',
       apiBaseUrl: 'https://api.deepseek.com/v1',
       apiKey: '',
+      apiKey2: '',
+      activeApiKeySlot: '1',
+      autoSwitchApiKey: true,
       model: 'deepseek-chat',
       defaultTone: 'mix',
       defaultLength: 'auto',
@@ -155,6 +174,9 @@ function loadSettings() {
       els.provider.value = items.provider;
       els.apiBaseUrl.value = items.apiBaseUrl;
       els.apiKey.value = items.apiKey;
+      if (els.apiKey2) els.apiKey2.value = items.apiKey2 || '';
+      if (els.activeApiKeySlot) els.activeApiKeySlot.value = items.activeApiKeySlot === '2' ? '2' : '1';
+      if (els.autoSwitchApiKey) els.autoSwitchApiKey.checked = items.autoSwitchApiKey !== false;
       els.model.value = items.model;
       els.defaultTone.value = items.defaultTone || 'mix';
       if (!els.defaultTone.value) els.defaultTone.value = 'mix';
@@ -199,6 +221,9 @@ function saveSettings(silent = false) {
       provider: els.provider.value,
       apiBaseUrl: els.apiBaseUrl.value.trim(),
       apiKey: els.apiKey.value.trim(),
+      apiKey2: els.apiKey2 ? els.apiKey2.value.trim() : '',
+      activeApiKeySlot: els.activeApiKeySlot && els.activeApiKeySlot.value === '2' ? '2' : '1',
+      autoSwitchApiKey: els.autoSwitchApiKey ? els.autoSwitchApiKey.checked : true,
       model: els.model.value.trim(),
       defaultTone: els.defaultTone.value,
       defaultLength: els.defaultLength.value,

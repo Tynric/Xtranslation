@@ -385,4 +385,45 @@ describe('background.js', () => {
     assert.equal(res.mediaAssets.length, 1);
     assert.equal(res.mediaAssets[0].url, 'https://example.com/cover.png');
   });
+
+  it('supports dual API keys: respects activeApiKeySlot=2 and auto-fails over on 429', async () => {
+    const syncWrites = [];
+    const mockChrome = createChromeMock({
+      apiBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      model: 'gemini-2.5-flash',
+      apiKey: 'AIza-key-1',
+      apiKey2: 'AIza-key-2',
+      activeApiKeySlot: '1',
+      autoSwitchApiKey: true
+    });
+    mockChrome.storage.sync.set = (obj, cb) => {
+      syncWrites.push(obj);
+      if (cb) cb();
+    };
+    globalThis.chrome = mockChrome;
+
+    const seenAuth = [];
+    globalThis.fetch = async (_url, opts) => {
+      seenAuth.push(opts.headers.Authorization);
+      if (opts.headers.Authorization === 'Bearer AIza-key-1') {
+        return {
+          ok: false,
+          status: 429,
+          text: async () => 'RESOURCE_EXHAUSTED'
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{ message: { content: 'OK' } }]
+        })
+      };
+    };
+
+    const reply = await bg.handleMessage({ type: 'TEST_CONNECTION' });
+    assert.equal(reply, 'OK');
+    assert.deepEqual(seenAuth, ['Bearer AIza-key-1', 'Bearer AIza-key-2']);
+    assert.ok(syncWrites.some((w) => w.activeApiKeySlot === '2'));
+  });
 });

@@ -252,14 +252,14 @@ describe('content.js helpers & continuation state', () => {
   });
 
   describe('semi-auto keyboard cruise helpers', () => {
-    it('parses macOS-safe Option/Alt shortcut codes without conflicting with Cmd/Ctrl', () => {
-      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'KeyN' }), 'next');
+    it('parses Cmd+J/K/L/; and Option+R shortcut codes cleanly across IME modes', () => {
+      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyJ' }), 'next');
+      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyK' }), 'pick_0');
+      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'KeyL' }), 'pick_1');
+      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, code: 'Semicolon' }), 'pick_2');
       assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'KeyR' }), 'regen');
-      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'Digit1' }), 'pick_0');
-      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'Digit2' }), 'pick_1');
-      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'Digit3' }), 'pick_2');
-      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: true, code: 'KeyN' }), null);
-      assert.equal(content.parseCruiseShortcut({ altKey: false, ctrlKey: false, metaKey: false, code: 'KeyN' }), null);
+      assert.equal(content.parseCruiseShortcut({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: true, code: 'KeyJ' }), null);
+      assert.equal(content.parseCruiseShortcut({ metaKey: false, ctrlKey: false, altKey: false, code: 'KeyJ' }), null);
     });
 
     it('picks next unvisited timeline tweet and skips dialog tweets or tweets without reply button', () => {

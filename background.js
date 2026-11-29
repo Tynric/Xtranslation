@@ -40,7 +40,8 @@ const {
   buildReplyCandidatesMessages,
   buildQuoteRemixMessages,
   buildDraftAnglesMessages,
-  buildPostDraftMessages
+  buildPostDraftMessages,
+  buildRefinePostDraftMessages
 } = CORE;
 
 const {
@@ -479,6 +480,51 @@ async function generatePostDraft({
   };
 }
 
+async function refinePostDraft({
+  draft = {},
+  action = 'expand',
+  source = '',
+  postMode = '',
+  sourceLink = ''
+}) {
+  const existingMain = String(draft?.mainPost || draft?.main_post || '').trim();
+  if (!existingMain) {
+    throw new Error('没有可供扩写或重写的成稿内容');
+  }
+  const effectiveMode = postMode || draft.postMode || 'news_post';
+  const settings = await getSettings();
+  const region = normalizeRegion(settings.targetRegion);
+  const messages = buildRefinePostDraftMessages({
+    draft,
+    action,
+    source,
+    postMode: effectiveMode,
+    sourceLink,
+    glossary: settings.glossary,
+    persona: settings.effectivePersona,
+    region
+  });
+
+  const temperature = action === 'rewrite' ? 0.8 : 0.68;
+  const { content: raw, visionFallback } = await callLLM(messages, { temperature, jsonMode: true });
+  const parsed = parseJsonSafely(raw);
+  const mainPost = sanitizeMiddleDots(parsed?.main_post || '');
+  if (!mainPost) {
+    throw new Error(action === 'rewrite' ? '重写失败，请重试' : '扩写失败，请重试');
+  }
+
+  return {
+    title: sanitizeMiddleDots(parsed?.title || (effectiveMode === 'news_post' ? '' : draft.title || '')),
+    mainPost,
+    firstReply: sanitizeMiddleDots(parsed?.first_reply || draft.firstReply || ''),
+    zhSummary: sanitizeMiddleDots(parsed?.zh_summary || draft.zhSummary || ''),
+    factCheckNote: sanitizeMiddleDots(parsed?.fact_check_note || ''),
+    postMode: effectiveMode,
+    mediaAssets: Array.isArray(draft.mediaAssets) ? draft.mediaAssets : [],
+    visionFallback
+  };
+}
+
 // Radar topics short-lived cache (15 minutes)
 const RADAR_CACHE_TTL_MS = 15 * 60 * 1000;
 const radarCache = new Map();
@@ -912,6 +958,15 @@ async function handleMessage(message) {
       continuation: message.continuation || null
     });
   }
+  if (message.type === 'REFINE_POST_DRAFT') {
+    return refinePostDraft({
+      draft: message.draft || {},
+      action: message.action === 'rewrite' ? 'rewrite' : 'expand',
+      source: message.source || '',
+      postMode: message.postMode || '',
+      sourceLink: message.sourceLink || ''
+    });
+  }
   if (message.type === 'FETCH_RADAR_TOPICS') {
     return fetchRadarTopics({
       focus: message.focus || '',
@@ -981,6 +1036,7 @@ if (typeof module === 'object' && module.exports) {
     translateChineseToAmericanEnglish,
     generateReplyCandidates,
     generatePostDraft,
+    refinePostDraft,
     fetchRadarTopics,
     draftFromSelectedTopic,
     resolveImagesForLLM,

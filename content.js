@@ -1522,87 +1522,146 @@
               continuation: getActiveContinuation()
             });
 
-            outPanel.innerHTML = '';
-            const card = document.createElement('div');
-            card.className = 'xtr-writer-block';
+            const renderInlineDraft = (curDraft, prevDraft = null) => {
+              outPanel.innerHTML = '';
+              const card = document.createElement('div');
+              card.className = 'xtr-writer-block';
 
-            const meta = document.createElement('div');
-            meta.className = 'xtr-candidate-meta';
-            const titleLbl = document.createElement('span');
-            titleLbl.className = 'xtr-candidate-style';
-            const fullText = draft.title ? `${draft.title}\n\n${draft.mainPost}` : draft.mainPost;
-            titleLbl.textContent = `原创草稿 (${fullText.length} 字符)`;
+              const meta = document.createElement('div');
+              meta.className = 'xtr-candidate-meta';
+              const titleLbl = document.createElement('span');
+              titleLbl.className = 'xtr-candidate-style';
+              const fullText = curDraft.title ? `${curDraft.title}\n\n${curDraft.mainPost}` : curDraft.mainPost;
+              titleLbl.textContent = `原创草稿 (${fullText.length} 字符)`;
 
-            const acts = document.createElement('div');
-            acts.className = 'xtr-candidate-actions';
+              const acts = document.createElement('div');
+              acts.className = 'xtr-candidate-actions';
 
-            const copyBtn = document.createElement('button');
-            copyBtn.type = 'button';
-            copyBtn.className = 'xtr-mini-btn';
-            copyBtn.textContent = '复制';
-            copyBtn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              navigator.clipboard?.writeText(fullText).then(() => {
-                copyBtn.textContent = '已复制';
-                setTimeout(() => (copyBtn.textContent = '复制'), 1400);
+              const expandBtn = document.createElement('button');
+              expandBtn.type = 'button';
+              expandBtn.className = 'xtr-mini-btn';
+              expandBtn.textContent = '📝 扩写';
+              expandBtn.title = '扩充细节、场景与判断深度';
+
+              const rewriteBtn = document.createElement('button');
+              rewriteBtn.type = 'button';
+              rewriteBtn.className = 'xtr-mini-btn';
+              rewriteBtn.textContent = '🔄 重写';
+              rewriteBtn.title = '换全新开头和角度彻底重写';
+
+              const runInlineRefine = async (action) => {
+                expandBtn.disabled = true;
+                rewriteBtn.disabled = true;
+                if (action === 'expand') expandBtn.textContent = '扩写中...';
+                else rewriteBtn.textContent = '重写中...';
+                try {
+                  const refined = await sendMessageAsync({
+                    type: 'REFINE_POST_DRAFT',
+                    draft: curDraft,
+                    action,
+                    source,
+                    postMode: curDraft.postMode || modeSel.value,
+                    sourceLink: tweetUrl
+                  });
+                  renderInlineDraft(refined, curDraft);
+                } catch (err) {
+                  renderErrorMessage(outPanel, action === 'expand' ? '扩写失败' : '重写失败', err);
+                }
+              };
+
+              expandBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                runInlineRefine('expand');
               });
-            });
+              rewriteBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                runInlineRefine('rewrite');
+              });
 
-            const saveBtn = document.createElement('button');
-            saveBtn.type = 'button';
-            saveBtn.className = 'xtr-mini-btn is-primary';
-            saveBtn.textContent = '💾 存入草稿箱';
-            saveBtn.addEventListener('click', async (ev) => {
-              ev.stopPropagation();
-              saveBtn.disabled = true;
-              try {
-                const modeNames = { news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
-                const tweetMedia = [
-                  ...(images || []).map((img) => ({ type: 'image', url: img.url, label: '原帖配图' })),
-                  ...(draft.mediaAssets || [])
-                ];
-                await sendMessageAsync({
-                  type: 'SAVE_DRAFT',
-                  draft: {
-                    title: draft.title || '',
-                    mainPost: draft.mainPost || '',
-                    firstReply: draft.firstReply || '',
-                    zhSummary: draft.zhSummary || '',
-                    factCheckNote: draft.factCheckNote || '',
-                    postMode: draft.postMode || modeSel.value,
-                    kindLabel: modeNames[modeSel.value] || '原创草稿',
-                    mediaAssets: tweetMedia
-                  }
+              acts.appendChild(expandBtn);
+              acts.appendChild(rewriteBtn);
+
+              if (prevDraft) {
+                const revertBtn = document.createElement('button');
+                revertBtn.type = 'button';
+                revertBtn.className = 'xtr-mini-btn';
+                revertBtn.textContent = '↩ 上一版';
+                revertBtn.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  renderInlineDraft(prevDraft, null);
                 });
-                saveBtn.textContent = '✓ 已存草稿箱';
-                setTimeout(() => (saveBtn.textContent = '💾 存入草稿箱'), 1800);
-              } finally {
-                saveBtn.disabled = false;
+                acts.appendChild(revertBtn);
               }
-            });
 
-            const trCtrl = buildDraftTranslateControl(fullText, card);
-            if (trCtrl) acts.appendChild(trCtrl.trBtn);
-            acts.appendChild(copyBtn);
-            acts.appendChild(saveBtn);
-            meta.appendChild(titleLbl);
-            meta.appendChild(acts);
+              const copyBtn = document.createElement('button');
+              copyBtn.type = 'button';
+              copyBtn.className = 'xtr-mini-btn';
+              copyBtn.textContent = '复制';
+              copyBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                navigator.clipboard?.writeText(fullText).then(() => {
+                  copyBtn.textContent = '已复制';
+                  setTimeout(() => (copyBtn.textContent = '复制'), 1400);
+                });
+              });
 
-            const bodyDiv = document.createElement('div');
-            bodyDiv.className = 'xtr-writer-body';
-            bodyDiv.textContent = fullText;
+              const saveBtn = document.createElement('button');
+              saveBtn.type = 'button';
+              saveBtn.className = 'xtr-mini-btn is-primary';
+              saveBtn.textContent = '💾 存入草稿箱';
+              saveBtn.addEventListener('click', async (ev) => {
+                ev.stopPropagation();
+                saveBtn.disabled = true;
+                try {
+                  const modeNames = { news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
+                  const tweetMedia = [
+                    ...(images || []).map((img) => ({ type: 'image', url: img.url, label: '原帖配图' })),
+                    ...(curDraft.mediaAssets || [])
+                  ];
+                  await sendMessageAsync({
+                    type: 'SAVE_DRAFT',
+                    draft: {
+                      title: curDraft.title || '',
+                      mainPost: curDraft.mainPost || '',
+                      firstReply: curDraft.firstReply || '',
+                      zhSummary: curDraft.zhSummary || '',
+                      factCheckNote: curDraft.factCheckNote || '',
+                      postMode: curDraft.postMode || modeSel.value,
+                      kindLabel: modeNames[modeSel.value] || '原创草稿',
+                      mediaAssets: tweetMedia
+                    }
+                  });
+                  saveBtn.textContent = '✓ 已存草稿箱';
+                  setTimeout(() => (saveBtn.textContent = '💾 存入草稿箱'), 1800);
+                } finally {
+                  saveBtn.disabled = false;
+                }
+              });
 
-            card.appendChild(meta);
-            if (draft.zhSummary) {
-              const sum = document.createElement('div');
-              sum.className = 'xtr-takeaway-box';
-              sum.style.marginBottom = '6px';
-              sum.textContent = `🎯 核心判断：${draft.zhSummary}`;
-              card.appendChild(sum);
-            }
-            card.appendChild(bodyDiv);
-            if (trCtrl) card.appendChild(trCtrl.trBox);
-            outPanel.appendChild(card);
+              const trCtrl = buildDraftTranslateControl(fullText, card);
+              if (trCtrl) acts.appendChild(trCtrl.trBtn);
+              acts.appendChild(copyBtn);
+              acts.appendChild(saveBtn);
+              meta.appendChild(titleLbl);
+              meta.appendChild(acts);
+
+              const bodyDiv = document.createElement('div');
+              bodyDiv.className = 'xtr-writer-body';
+              bodyDiv.textContent = fullText;
+
+              card.appendChild(meta);
+              if (curDraft.zhSummary) {
+                const sum = document.createElement('div');
+                sum.className = 'xtr-takeaway-box';
+                sum.style.marginBottom = '6px';
+                sum.textContent = `🎯 核心判断：${curDraft.zhSummary}`;
+                card.appendChild(sum);
+              }
+              card.appendChild(bodyDiv);
+              if (trCtrl) card.appendChild(trCtrl.trBox);
+              outPanel.appendChild(card);
+            };
+            renderInlineDraft(draft);
             outPanel.style.display = 'flex';
           } catch (err) {
             renderErrorMessage(outPanel, '生成草稿失败', err);
@@ -2314,7 +2373,7 @@
         });
       });
 
-      const renderDraftResult = (draft, { fromDraftsBox = false } = {}) => {
+      const renderDraftResult = (draft, { fromDraftsBox = false, prevDraft = null } = {}) => {
         resultWrap.innerHTML = '';
 
         const paneHeader = document.createElement('div');
@@ -2423,6 +2482,67 @@
             }
           });
           mainActions.appendChild(saveBtn);
+        }
+
+        const expandMainBtn = document.createElement('button');
+        expandMainBtn.type = 'button';
+        expandMainBtn.className = 'xtr-mini-btn';
+        expandMainBtn.textContent = '📝 扩写';
+        expandMainBtn.title = '在保留事实基础上大幅扩充细节、场景与判断深度';
+
+        const rewriteMainBtn = document.createElement('button');
+        rewriteMainBtn.type = 'button';
+        rewriteMainBtn.className = 'xtr-mini-btn';
+        rewriteMainBtn.textContent = '🔄 重写';
+        rewriteMainBtn.title = '换一个全新的开头钩子与切入角度彻底重写';
+
+        const runRefineDraft = async (action) => {
+          expandMainBtn.disabled = true;
+          rewriteMainBtn.disabled = true;
+          if (action === 'expand') expandMainBtn.textContent = '扩写中...';
+          else rewriteMainBtn.textContent = '重写中...';
+          try {
+            const refined = await sendMessageAsync({
+              type: 'REFINE_POST_DRAFT',
+              draft,
+              action,
+              source: (manualSourceInput?.value || '').trim(),
+              postMode: draft.postMode || SESSION_STATE.lastPostMode,
+              sourceLink: (manualLinkInput?.value || '').trim()
+            });
+            renderDraftResult(refined, { fromDraftsBox: false, prevDraft: draft });
+          } catch (err) {
+            statusSpan.textContent = `⚠ ${err.message}`;
+            expandMainBtn.disabled = false;
+            rewriteMainBtn.disabled = false;
+            expandMainBtn.textContent = '📝 扩写';
+            rewriteMainBtn.textContent = '🔄 重写';
+          }
+        };
+
+        expandMainBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          runRefineDraft('expand');
+        });
+        rewriteMainBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          runRefineDraft('rewrite');
+        });
+
+        mainActions.appendChild(expandMainBtn);
+        mainActions.appendChild(rewriteMainBtn);
+
+        if (prevDraft) {
+          const revertBtn = document.createElement('button');
+          revertBtn.type = 'button';
+          revertBtn.className = 'xtr-mini-btn';
+          revertBtn.textContent = '↩ 上一版';
+          revertBtn.title = '退回扩写/重写前的版本';
+          revertBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            renderDraftResult(prevDraft, { fromDraftsBox: false, prevDraft: null });
+          });
+          mainActions.appendChild(revertBtn);
         }
 
         const mainTrCtrl = buildDraftTranslateControl(fullText, mainBlock);

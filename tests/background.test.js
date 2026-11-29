@@ -339,4 +339,50 @@ describe('background.js', () => {
     assert.match(capturedSystem, /大厂博弈 \/ 商业观察/);
     assert.match(capturedSystem, /只看现金流和真实壁垒/);
   });
+
+  it('expands and rewrites post drafts via REFINE_POST_DRAFT while preserving mediaAssets', async () => {
+    globalThis.chrome = createChromeMock({ targetRegion: 'zh' });
+    let capturedSystem = '';
+    globalThis.fetch = async (_url, opts) => {
+      capturedSystem = JSON.parse(opts.body).messages[0].content;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: '',
+                  main_post: '扩写后的扎实正文·第一段\n\n第二段补充具体场景与影响。',
+                  first_reply: 'https://example.com/news',
+                  zh_summary: '扩写后的核心判断',
+                  fact_check_note: ''
+                })
+              }
+            }
+          ]
+        })
+      };
+    };
+
+    const res = await bg.handleMessage({
+      type: 'REFINE_POST_DRAFT',
+      action: 'expand',
+      draft: {
+        title: '',
+        mainPost: '原版太短了。',
+        firstReply: 'https://example.com/news',
+        postMode: 'news_post',
+        mediaAssets: [{ type: 'image', url: 'https://example.com/cover.png' }]
+      },
+      source: 'API price dropped 80%.'
+    });
+
+    assert.match(capturedSystem, /深度扩写/);
+    assert.equal(res.mainPost.includes('·'), false);
+    assert.match(res.mainPost, /第二段补充具体场景/);
+    assert.equal(res.mediaAssets.length, 1);
+    assert.equal(res.mediaAssets[0].url, 'https://example.com/cover.png');
+  });
 });

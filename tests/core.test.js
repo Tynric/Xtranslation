@@ -265,6 +265,7 @@ describe('lib/core.js', () => {
       assert.match(zhMsgs[0].content, /中立随和/);
       assert.match(zhMsgs[0].content, /开玩笑/);
       assert.match(zhMsgs[0].content, /严禁把话说得太饱满/);
+      assert.match(zhMsgs[0].content, /自然表情/);
       assert.match(zhMsgs[0].content, /真人手滑感（已开启）/);
 
       const enCleanMsgs = core.buildReplyCandidatesMessages({
@@ -277,7 +278,49 @@ describe('lib/core.js', () => {
       assert.match(enCleanMsgs[0].content, /ULTRA-SHORT ONLY/);
       assert.match(enCleanMsgs[0].content, /CRITICAL REPLY TARGET RULE/);
       assert.match(enCleanMsgs[0].content, /NEVER over-explain/);
+      assert.match(enCleanMsgs[0].content, /Natural X emoji use/);
       assert.doesNotMatch(enCleanMsgs[0].content, /Human Mobile-Typing Quirks/);
+    });
+
+    it('builds expand and rewrite prompts via buildRefinePostDraftMessages for both zh and en', () => {
+      const sampleDraft = {
+        title: '',
+        mainPost: 'AI 降价太狠了，小公司很难活。',
+        firstReply: 'https://example.com/news',
+        postMode: 'news_post'
+      };
+
+      const zhExpand = core.buildRefinePostDraftMessages({
+        draft: sampleDraft,
+        action: 'expand',
+        source: 'API price dropped 80% overnight.',
+        region: 'zh'
+      });
+      assert.match(zhExpand[0].content, /深度扩写/);
+      assert.match(zhExpand[0].content, /1\.8~2\.5 倍/);
+      assert.match(zhExpand[1].content, /AI 降价太狠了/);
+
+      const zhRewrite = core.buildRefinePostDraftMessages({
+        draft: sampleDraft,
+        action: 'rewrite',
+        region: 'zh'
+      });
+      assert.match(zhRewrite[0].content, /彻底重写/);
+      assert.match(zhRewrite[0].content, /全新的开头钩子/);
+
+      const enExpand = core.buildRefinePostDraftMessages({
+        draft: { mainPost: 'API pricing just cratered.', postMode: 'news_post' },
+        action: 'expand',
+        region: 'en'
+      });
+      assert.match(enExpand[0].content, /EXPAND & DEEPEN/);
+
+      const enRewrite = core.buildRefinePostDraftMessages({
+        draft: { mainPost: 'API pricing just cratered.', postMode: 'news_post' },
+        action: 'rewrite',
+        region: 'en'
+      });
+      assert.match(enRewrite[0].content, /FRESH REWRITE/);
     });
   });
 });

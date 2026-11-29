@@ -310,6 +310,42 @@
   border-color: rgb(29, 155, 240);
 }
 
+.xtr-cruise-pill {
+  position: fixed;
+  right: 18px;
+  bottom: 62px;
+  z-index: 9999;
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  background: rgba(15, 20, 25, 0.92);
+  color: #e7e9ea;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(8px);
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.xtr-cruise-pill:hover {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.85);
+  transform: translateY(-1px);
+}
+
+.xtr-cruise-pill.is-active {
+  background: rgba(16, 185, 129, 0.92);
+  border-color: rgba(16, 185, 129, 0.95);
+  color: #041f15;
+}
+
+.xtr-cruise-highlight {
+  outline: 2px solid rgba(16, 185, 129, 0.85) !important;
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+
 /* Quick Reply & Candidate Cards */
 
 .xtr-quick-reply-box {

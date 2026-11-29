@@ -466,6 +466,30 @@
     container.appendChild(errDiv);
   }
 
+  function parseCruiseShortcut(e) {
+    if (!e || !e.altKey || e.ctrlKey || e.metaKey) return null;
+    const code = e.code || '';
+    if (code === 'KeyN') return 'next';
+    if (code === 'KeyR') return 'regen';
+    if (code === 'Digit1') return 'pick_0';
+    if (code === 'Digit2') return 'pick_1';
+    if (code === 'Digit3') return 'pick_2';
+    return null;
+  }
+
+  function pickNextCruiseTweet(articles, visitedSet) {
+    if (!Array.isArray(articles)) return null;
+    for (const article of articles) {
+      if (!article) continue;
+      if (visitedSet && visitedSet.has(article)) continue;
+      if (typeof article.closest === 'function' && article.closest('div[role="dialog"]')) continue;
+      const replyBtn = typeof article.querySelector === 'function' ? article.querySelector('[data-testid="reply"]') : null;
+      if (!replyBtn) continue;
+      return article;
+    }
+    return null;
+  }
+
   // Export testable helpers in Node test environment
   if (typeof module === 'object' && module.exports) {
     module.exports = {
@@ -480,6 +504,8 @@
       shouldFallbackAfterPaste,
       formatOpsBannerText,
       renderErrorMessage,
+      parseCruiseShortcut,
+      pickNextCruiseTweet,
       recordSelectedCandidate,
       clearLastSelection,
       getActiveContinuation,
@@ -736,7 +762,7 @@
     const cardsRow = document.createElement('div');
     cardsRow.className = 'xtr-candidates-row';
 
-    candidates.forEach((c) => {
+    candidates.forEach((c, idx) => {
       const card = document.createElement('div');
       card.className = 'xtr-candidate-card';
 
@@ -788,7 +814,9 @@
       const useBtn = document.createElement('button');
       useBtn.type = 'button';
       useBtn.className = 'xtr-mini-btn is-primary';
-      useBtn.textContent = '填入';
+      useBtn.dataset.xtrPickIdx = String(idx);
+      useBtn.textContent = `填入 (⌥${idx + 1})`;
+      useBtn.title = `点击填入，或按 Option+${idx + 1} 秒选（确认后请自己按 ⌘Enter 发送）`;
       useBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         recordSelectedCandidate(c);
@@ -3249,10 +3277,163 @@
     }
   }
 
+  // --- Semi-Auto Keyboard Cruise (Human-in-the-loop: NEVER auto-sends) ---
+  const visitedCruiseTweets = new WeakSet();
+  let cruisePill = null;
+  let cruiseBusy = false;
+
+  function setCruisePillStatus(text, isBusy = false) {
+    if (!cruisePill) return;
+    cruisePill.textContent = text;
+    cruisePill.classList.toggle('is-active', isBusy);
+  }
+
+  async function triggerNextCruiseTweet() {
+    if (cruiseBusy) return;
+    cruiseBusy = true;
+    setCruisePillStatus('🚀 定位下一条...', true);
+
+    try {
+      const existingDialog = document.querySelector('div[role="dialog"]');
+      if (existingDialog) {
+        const closeBtn = existingDialog.querySelector('[data-testid="app-bar-close"]');
+        if (closeBtn) {
+          closeBtn.click();
+          await new Promise((r) => setTimeout(r, 180));
+        }
+      }
+
+      const queryArticles = () => Array.from(document.querySelectorAll('main article[data-testid="tweet"]'));
+      let target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets);
+      if (!target) {
+        window.scrollBy({ top: 680, behavior: 'smooth' });
+        await new Promise((r) => setTimeout(r, 480));
+        target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets);
+      }
+
+      if (!target) {
+        setCruisePillStatus('🚀 已到底部，请先下滚');
+        setTimeout(() => setCruisePillStatus('🚀 下一条 (⌥N)'), 1800);
+        return;
+      }
+
+      visitedCruiseTweets.add(target);
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.classList.add('xtr-cruise-highlight');
+      setTimeout(() => target.classList.remove('xtr-cruise-highlight'), 1800);
+
+      const replyBtn = target.querySelector('[data-testid="reply"]');
+      if (!replyBtn) {
+        setCruisePillStatus('🚀 下一条 (⌥N)');
+        return;
+      }
+
+      await new Promise((r) => setTimeout(r, 160));
+      replyBtn.click();
+      setCruisePillStatus('⚡ 等待生成...', true);
+
+      // Wait for X reply modal & X-Copilot compose bar to mount, then trigger AI generation (never Send!)
+      let genBtn = null;
+      for (let i = 0; i < 18; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        const dialog = document.querySelector('div[role="dialog"]');
+        if (!dialog) continue;
+        const tb = dialog.querySelector('[data-testid^="tweetTextarea_"][contenteditable="true"]');
+        if (tb && !tb.dataset.xtrComposeEnhanced) {
+          enhanceComposeBox(tb);
+        }
+        const btn = dialog.querySelector('.xtr-compose-bar .xtr-compose-btn');
+        if (btn && !btn.disabled) {
+          genBtn = btn;
+          break;
+        }
+      }
+
+      if (genBtn) {
+        genBtn.click();
+        setCruisePillStatus('✨ ⌥1/2/3 选，⌘Enter 发');
+        setTimeout(() => setCruisePillStatus('🚀 下一条 (⌥N)'), 2600);
+      } else {
+        setCruisePillStatus('🚀 下一条 (⌥N)');
+      }
+    } finally {
+      cruiseBusy = false;
+    }
+  }
+
+  function triggerPickCandidate(index) {
+    const dialog = document.querySelector('div[role="dialog"]');
+    const scope = dialog || document;
+    const panels = Array.from(scope.querySelectorAll('.xtr-candidates-panel')).filter(
+      (p) => p.style.display !== 'none' && p.offsetParent !== null
+    );
+    const panel = panels[0];
+    if (!panel) return false;
+    const pickBtn = panel.querySelector(`button[data-xtr-pick-idx="${index}"]`);
+    if (!pickBtn) return false;
+    pickBtn.click();
+    const tb = scope.querySelector('[data-testid^="tweetTextarea_"][contenteditable="true"]');
+    tb?.focus?.();
+    return true;
+  }
+
+  function triggerRegenCandidates() {
+    const dialog = document.querySelector('div[role="dialog"]');
+    const scope = dialog || document;
+    const genBtn = scope.querySelector('.xtr-compose-bar .xtr-compose-btn');
+    if (!genBtn || genBtn.disabled) return false;
+    genBtn.click();
+    return true;
+  }
+
+  function ensureCruisePill() {
+    if (cruisePill) return cruisePill;
+    cruisePill = document.createElement('button');
+    cruisePill.type = 'button';
+    cruisePill.className = 'xtr-cruise-pill';
+    cruisePill.textContent = '🚀 下一条 (⌥N)';
+    cruisePill.title = '半自动极速巡航：⌥N 下一条并生成｜⌥1/2/3 秒选填入｜⌥R 换一批｜⌘Enter 你自己发送';
+    cruisePill.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerNextCruiseTweet();
+    });
+    document.body.appendChild(cruisePill);
+    return cruisePill;
+  }
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        const action = parseCruiseShortcut(e);
+        if (!action) return;
+        if (action === 'next') {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerNextCruiseTweet();
+        } else if (action === 'regen') {
+          if (triggerRegenCandidates()) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        } else if (action.startsWith('pick_')) {
+          const idx = Number(action.slice(5));
+          if (triggerPickCandidate(idx)) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }
+      },
+      true
+    );
+  }
+
   // --- DOM Scanner & MutationObserver ---
 
   function scanPage() {
     ensureFloatingPill();
+    ensureCruisePill();
 
     document.querySelectorAll('[data-testid="tweetText"]:not([data-xtr-enhanced])').forEach((el) => {
       enhanceTweetText(el);

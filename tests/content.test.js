@@ -250,4 +250,33 @@ describe('content.js helpers & continuation state', () => {
       );
     });
   });
+
+  describe('semi-auto keyboard cruise helpers', () => {
+    it('parses macOS-safe Option/Alt shortcut codes without conflicting with Cmd/Ctrl', () => {
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'KeyN' }), 'next');
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'KeyR' }), 'regen');
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'Digit1' }), 'pick_0');
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'Digit2' }), 'pick_1');
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: false, code: 'Digit3' }), 'pick_2');
+      assert.equal(content.parseCruiseShortcut({ altKey: true, ctrlKey: false, metaKey: true, code: 'KeyN' }), null);
+      assert.equal(content.parseCruiseShortcut({ altKey: false, ctrlKey: false, metaKey: false, code: 'KeyN' }), null);
+    });
+
+    it('picks next unvisited timeline tweet and skips dialog tweets or tweets without reply button', () => {
+      const makeArticle = ({ inDialog = false, hasReply = true } = {}) => ({
+        closest: (sel) => (sel === 'div[role="dialog"]' && inDialog ? {} : null),
+        querySelector: (sel) => (sel === '[data-testid="reply"]' && hasReply ? {} : null)
+      });
+
+      const aDialog = makeArticle({ inDialog: true, hasReply: true });
+      const aNoReply = makeArticle({ inDialog: false, hasReply: false });
+      const a1 = makeArticle();
+      const a2 = makeArticle();
+      const visited = new Set([a1]);
+
+      assert.equal(content.pickNextCruiseTweet([aDialog, aNoReply, a1, a2], visited), a2);
+      visited.add(a2);
+      assert.equal(content.pickNextCruiseTweet([aDialog, aNoReply, a1, a2], visited), null);
+    });
+  });
 });

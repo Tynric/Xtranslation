@@ -2204,7 +2204,7 @@
       const manualTabBtn = document.createElement('button');
       manualTabBtn.type = 'button';
       manualTabBtn.className = 'xtr-tab-btn';
-      manualTabBtn.textContent = '✍️ 自由写帖';
+      manualTabBtn.textContent = '💬 自由聊写';
 
       const draftsTabBtn = document.createElement('button');
       draftsTabBtn.type = 'button';
@@ -2298,31 +2298,56 @@
       radarView.appendChild(radarMeta);
       radarView.appendChild(radarList);
 
-      // --- Tab 2: Manual Source View ---
+      // --- Tab 2: Free AI Chat-to-Post View (pure conversation, zero news/context) ---
       const manualView = document.createElement('div');
       manualView.className = 'xtr-manual-view';
       manualView.style.display = 'none';
 
+      const chatHistory = [];
+      const chatLog = document.createElement('div');
+      chatLog.className = 'xtr-chat-log';
+
+      const renderChatEmptyHint = () => {
+        chatLog.innerHTML = '';
+        const hint = document.createElement('div');
+        hint.className = 'xtr-writer-note';
+        hint.textContent =
+          '直接像和 AI 聊天一样说说你想发什么（如「我要交朋友」「再短一点」「加点幽默感」），不绑新闻、不绑页面上下文，每条句子都能一键填入主贴。';
+        chatLog.appendChild(hint);
+      };
+      renderChatEmptyHint();
+
       const sourceArea = document.createElement('textarea');
-      sourceArea.className = 'xtr-writer-textarea';
-      sourceArea.placeholder =
-        '输入任意主题或几句话（如：交朋友 / 找同频搭子 / 今日随想 / 或贴入新闻素材；留空则直接读取上方输入框）';
+      sourceArea.className = 'xtr-writer-textarea xtr-chat-input';
+      sourceArea.rows = 2;
+      sourceArea.placeholder = '和 AI 聊聊想发什么（如：我要交朋友 / 再短一点 / 换个更搞笑的），Enter 发送，Shift+Enter 换行';
 
       const bottomRow = document.createElement('div');
       bottomRow.className = 'xtr-writer-bottom';
 
       const linkInput = document.createElement('input');
-      linkInput.type = 'text';
-      linkInput.className = 'xtr-writer-link';
-      linkInput.placeholder = '可选：原文链接（新闻快评自动拆到首评）';
+      linkInput.type = 'hidden';
+      linkInput.value = '';
+
+      const clearChatBtn = document.createElement('button');
+      clearChatBtn.type = 'button';
+      clearChatBtn.className = 'xtr-mini-btn';
+      clearChatBtn.textContent = '清空对话';
+      clearChatBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        chatHistory.length = 0;
+        renderChatEmptyHint();
+      });
 
       const genPostBtn = document.createElement('button');
       genPostBtn.type = 'button';
       genPostBtn.className = 'xtr-compose-btn';
-      genPostBtn.textContent = '⚡ 生成成稿';
+      genPostBtn.textContent = '💬 发送给 AI';
 
-      bottomRow.appendChild(linkInput);
+      bottomRow.appendChild(clearChatBtn);
       bottomRow.appendChild(genPostBtn);
+      manualView.appendChild(chatLog);
       manualView.appendChild(sourceArea);
       manualView.appendChild(bottomRow);
 
@@ -2418,9 +2443,14 @@
         radarTabBtn.classList.toggle('is-active', tab === 'radar');
         manualTabBtn.classList.toggle('is-active', tab === 'manual');
         draftsTabBtn.classList.toggle('is-active', tab === 'drafts');
+        modesWrap.style.display = tab === 'radar' ? 'flex' : 'none';
         radarView.style.display = tab === 'radar' ? 'flex' : 'none';
         manualView.style.display = tab === 'manual' ? 'flex' : 'none';
         draftsView.style.display = tab === 'drafts' ? 'flex' : 'none';
+        if (tab === 'manual') {
+          closeResultPane();
+          setTimeout(() => sourceArea.focus(), 30);
+        }
         if (tab === 'drafts') {
           loadAndRenderDrafts();
         }
@@ -3122,36 +3152,139 @@
         }
       });
 
-      genPostBtn.addEventListener('click', async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const rawSource = sourceArea.value.trim() || (textbox.innerText || '').trim();
-        const { context, images } = extractReplyContextPayload(textbox);
-        if (!rawSource && !context && images.length === 0) {
-          renderErrorMessage(resultWrap, '提示', new Error('请先输入核实过的素材、新闻要点或笔记'));
-          openResultPane();
+      const sendFreeChatTurn = async () => {
+        const prompt = sourceArea.value.trim();
+        if (!prompt) {
+          sourceArea.focus();
           return;
         }
 
+        if (chatHistory.length === 0) {
+          chatLog.innerHTML = '';
+        }
+
+        const userBubble = document.createElement('div');
+        userBubble.className = 'xtr-chat-user';
+        userBubble.textContent = prompt;
+        chatLog.appendChild(userBubble);
+
+        const loadingEl = document.createElement('div');
+        loadingEl.className = 'xtr-writer-note';
+        loadingEl.textContent = 'AI 思考中...';
+        chatLog.appendChild(loadingEl);
+        chatLog.scrollTop = chatLog.scrollHeight;
+
+        const historySnapshot = chatHistory.slice(-10);
+        sourceArea.value = '';
         genPostBtn.disabled = true;
-        genPostBtn.textContent = '写作中...';
+        genPostBtn.textContent = '思考中...';
+
         try {
-          const draft = await sendMessageAsync({
-            type: 'GENERATE_POST_DRAFT',
-            source: rawSource,
-            postMode: SESSION_STATE.lastPostMode,
-            sourceLink: linkInput.value.trim(),
-            context,
-            images,
-            continuation: getActiveContinuation()
+          const res = await sendMessageAsync({
+            type: 'FREE_CHAT_COMPOSE',
+            prompt,
+            history: historySnapshot
           });
-          renderDraftResult(draft);
+
+          loadingEl.remove();
+
+          const aiTurn = document.createElement('div');
+          aiTurn.className = 'xtr-chat-ai';
+
+          if (res.reply) {
+            const replyLine = document.createElement('div');
+            replyLine.className = 'xtr-chat-ai-reply';
+            replyLine.textContent = res.reply;
+            aiTurn.appendChild(replyLine);
+          }
+
+          (res.suggestions || []).forEach((item) => {
+            const card = document.createElement('div');
+            card.className = 'xtr-candidate-card';
+
+            const meta = document.createElement('div');
+            meta.className = 'xtr-candidate-meta';
+
+            const lbl = document.createElement('span');
+            lbl.className = 'xtr-candidate-style';
+            lbl.textContent = item.label || '推荐';
+
+            const acts = document.createElement('div');
+            acts.className = 'xtr-candidate-actions';
+
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'xtr-mini-btn';
+            copyBtn.textContent = '复制';
+            copyBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              navigator.clipboard?.writeText(item.text).then(() => {
+                copyBtn.textContent = '已复制';
+                setTimeout(() => (copyBtn.textContent = '复制'), 1400);
+              });
+            });
+
+            const fillBtn = document.createElement('button');
+            fillBtn.type = 'button';
+            fillBtn.className = 'xtr-mini-btn is-primary';
+            fillBtn.textContent = '填入主贴';
+            fillBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              replaceEditorText(textbox, item.text);
+              logOpsEvent('post', '', statusSpan);
+              statusSpan.textContent = '✓ 已填入';
+              setTimeout(() => (statusSpan.textContent = ''), 2000);
+            });
+
+            acts.appendChild(copyBtn);
+            acts.appendChild(fillBtn);
+            meta.appendChild(lbl);
+            meta.appendChild(acts);
+
+            const textDiv = document.createElement('div');
+            textDiv.className = 'xtr-candidate-en';
+            textDiv.textContent = item.text;
+
+            card.appendChild(meta);
+            card.appendChild(textDiv);
+            aiTurn.appendChild(card);
+          });
+
+          chatLog.appendChild(aiTurn);
+          chatLog.scrollTop = chatLog.scrollHeight;
+
+          chatHistory.push({ role: 'user', content: prompt });
+          const summaryReply = [
+            res.reply || '',
+            ...(res.suggestions || []).map((s, i) => `${i + 1}. ${s.text}`)
+          ]
+            .filter(Boolean)
+            .join('\n');
+          chatHistory.push({ role: 'assistant', content: summaryReply });
         } catch (err) {
-          renderErrorMessage(resultWrap, '生成失败', err);
-          openResultPane();
+          loadingEl.remove();
+          const errWrap = document.createElement('div');
+          renderErrorMessage(errWrap, '生成失败', err);
+          chatLog.appendChild(errWrap);
+          chatLog.scrollTop = chatLog.scrollHeight;
         } finally {
           genPostBtn.disabled = false;
-          genPostBtn.textContent = '⚡ 生成成稿';
+          genPostBtn.textContent = '💬 发送给 AI';
+          sourceArea.focus();
+        }
+      };
+
+      genPostBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        sendFreeChatTurn();
+      });
+
+      sourceArea.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          sendFreeChatTurn();
         }
       });
 

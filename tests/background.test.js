@@ -426,4 +426,44 @@ describe('background.js', () => {
     assert.deepEqual(seenAuth, ['Bearer AIza-key-1', 'Bearer AIza-key-2']);
     assert.ok(syncWrites.some((w) => w.activeApiKeySlot === '2'));
   });
+
+  it('handles multi-turn FREE_CHAT_COMPOSE and returns clean suggestions without middle dots', async () => {
+    globalThis.chrome = createChromeMock({ targetRegion: 'zh' });
+    let sentMessages = [];
+    globalThis.fetch = async (_url, opts) => {
+      sentMessages = JSON.parse(opts.body).messages;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  reply: '来咯，给你 3 句轻松交朋友的',
+                  suggestions: [
+                    { label: '随性·自然', text: '最近想认识几个能一起吹水的新朋友 👋' },
+                    { label: '轻松幽默', text: '发个帖证明我是活人 欢迎来互关聊天 😂' }
+                  ]
+                })
+              }
+            }
+          ]
+        })
+      };
+    };
+
+    const res = await bg.handleMessage({
+      type: 'FREE_CHAT_COMPOSE',
+      prompt: '我要交朋友',
+      history: []
+    });
+
+    assert.equal(sentMessages.length, 2);
+    assert.match(sentMessages[0].content, /严禁强行扯到任何新闻/);
+    assert.equal(res.reply, '来咯，给你 3 句轻松交朋友的');
+    assert.equal(res.suggestions.length, 2);
+    assert.equal(res.suggestions[0].label, '随性 自然');
+    assert.match(res.suggestions[0].text, /认识几个能一起吹水/);
+  });
 });

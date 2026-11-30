@@ -41,7 +41,8 @@ const {
   buildQuoteRemixMessages,
   buildDraftAnglesMessages,
   buildPostDraftMessages,
-  buildRefinePostDraftMessages
+  buildRefinePostDraftMessages,
+  buildFreeChatMessages
 } = CORE;
 
 const {
@@ -553,6 +554,41 @@ async function refinePostDraft({
   };
 }
 
+async function runFreeChatCompose({ prompt = '', history = [] }) {
+  const cleanPrompt = String(prompt || '').trim();
+  if (!cleanPrompt) {
+    throw new Error('请先输入想聊或想写的主题');
+  }
+  const settings = await getSettings();
+  const region = normalizeRegion(settings.targetRegion);
+  const messages = buildFreeChatMessages({
+    prompt: cleanPrompt,
+    history: Array.isArray(history) ? history : [],
+    region,
+    humanQuirks: Boolean(settings.humanQuirks)
+  });
+
+  const { content: raw } = await callLLM(messages, { temperature: 0.8, jsonMode: true });
+  const parsed = parseJsonSafely(raw);
+  const rawList = Array.isArray(parsed?.suggestions) ? parsed.suggestions : [];
+  const suggestions = rawList
+    .filter((item) => item && (item.text || item.en))
+    .slice(0, 4)
+    .map((item, i) => ({
+      label: sanitizeMiddleDots(String(item.label || item.style || `版本 ${i + 1}`).trim()),
+      text: sanitizeMiddleDots(String(item.text || item.en).replace(/^["“]|["”]$/g, '').trim())
+    }));
+
+  if (suggestions.length === 0) {
+    throw new Error('未能生成句子，请换个说法重试');
+  }
+
+  return {
+    reply: sanitizeMiddleDots(String(parsed?.reply || '').trim()),
+    suggestions
+  };
+}
+
 // Radar topics short-lived cache (15 minutes)
 const RADAR_CACHE_TTL_MS = 15 * 60 * 1000;
 const radarCache = new Map();
@@ -995,6 +1031,12 @@ async function handleMessage(message) {
       sourceLink: message.sourceLink || ''
     });
   }
+  if (message.type === 'FREE_CHAT_COMPOSE') {
+    return runFreeChatCompose({
+      prompt: message.prompt || '',
+      history: message.history || []
+    });
+  }
   if (message.type === 'FETCH_RADAR_TOPICS') {
     return fetchRadarTopics({
       focus: message.focus || '',
@@ -1065,6 +1107,7 @@ if (typeof module === 'object' && module.exports) {
     generateReplyCandidates,
     generatePostDraft,
     refinePostDraft,
+    runFreeChatCompose,
     fetchRadarTopics,
     draftFromSelectedTopic,
     resolveImagesForLLM,

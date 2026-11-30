@@ -1693,7 +1693,7 @@
                 ev.stopPropagation();
                 saveBtn.disabled = true;
                 try {
-                  const modeNames = { news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
+                  const modeNames = { free_topic: '自由主题', news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
                   const tweetMedia = [
                     ...(images || []).map((img) => ({ type: 'image', url: img.url, label: '原帖配图' })),
                     ...(curDraft.mediaAssets || [])
@@ -2204,7 +2204,7 @@
       const manualTabBtn = document.createElement('button');
       manualTabBtn.type = 'button';
       manualTabBtn.className = 'xtr-tab-btn';
-      manualTabBtn.textContent = '✍️ 贴素材';
+      manualTabBtn.textContent = '✍️ 自由写帖';
 
       const draftsTabBtn = document.createElement('button');
       draftsTabBtn.type = 'button';
@@ -2306,7 +2306,7 @@
       const sourceArea = document.createElement('textarea');
       sourceArea.className = 'xtr-writer-textarea';
       sourceArea.placeholder =
-        '贴入已核实的事实/大公司动态/AI观察笔记（留空则直接读取上方输入框内容；严禁编造数据与体验）';
+        '输入任意主题或几句话（如：交朋友 / 找同频搭子 / 今日随想 / 或贴入新闻素材；留空则直接读取上方输入框）';
 
       const bottomRow = document.createElement('div');
       bottomRow.className = 'xtr-writer-bottom';
@@ -2435,6 +2435,8 @@
       manualTabBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        SESSION_STATE.lastPostMode = 'free_topic';
+        persistSessionState();
         switchTab('manual');
       });
 
@@ -2538,7 +2540,7 @@
             e.stopPropagation();
             saveBtn.disabled = true;
             try {
-              const modeNames = { news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
+              const modeNames = { free_topic: '自由主题', news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
               const updated = await sendMessageAsync({
                 type: 'SAVE_DRAFT',
                 draft: {
@@ -2586,9 +2588,9 @@
               type: 'REFINE_POST_DRAFT',
               draft,
               action,
-              source: (manualSourceInput?.value || '').trim(),
+              source: (sourceArea?.value || '').trim(),
               postMode: draft.postMode || SESSION_STATE.lastPostMode,
-              sourceLink: (manualLinkInput?.value || '').trim()
+              sourceLink: (linkInput?.value || '').trim()
             });
             renderDraftResult(refined, { fromDraftsBox: false, prevDraft: draft });
           } catch (err) {

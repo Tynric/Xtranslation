@@ -322,5 +322,26 @@ describe('lib/core.js', () => {
       });
       assert.match(enRewrite[0].content, /FRESH REWRITE/);
     });
+
+    it('supports free_topic custom post mode (e.g. making friends) without forcing tech-news framing', () => {
+      assert.equal(core.normalizePostMode('free_topic'), 'free_topic');
+
+      const zhFree = core.buildPostDraftMessages({
+        source: '交朋友',
+        postMode: 'free_topic',
+        region: 'zh'
+      });
+      assert.match(zhFree[0].content, /交朋友/);
+      assert.match(zhFree[0].content, /绝不强行扯到科技/);
+      assert.match(zhFree[1].content, /交朋友/);
+
+      const enFree = core.buildPostDraftMessages({
+        source: 'Looking to make genuine friends on X',
+        postMode: 'free_topic',
+        region: 'en'
+      });
+      assert.match(enFree[0].content, /Do NOT force Big Tech\/AI news framing/);
+      assert.match(enFree[1].content, /Looking to make genuine friends on X/);
+    });
   });
 });

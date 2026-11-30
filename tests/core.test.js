@@ -364,6 +364,16 @@ describe('lib/core.js', () => {
       assert.match(msgs[0].content, /地道中文口语\/网感俚语/);
       assert.match(msgs[0].content, /喜欢咖啡和独立开发的随和博主/);
       assert.match(msgs[0].content, /真人手滑感/);
+      assert.equal(core.normalizeStance('social_connect'), 'social_connect');
+      const socialReply = core.buildReplyCandidatesMessages({
+        context: '@builder: 今天写代码写到凌晨两点终于上线了',
+        stance: 'social_connect',
+        length: 'short',
+        region: 'zh'
+      });
+      assert.match(socialReply[0].content, /真诚破冰/);
+      assert.match(socialReply[0].content, /新人/);
+      assert.match(socialReply[0].content, /绝不用生硬的“互关必回/);
       assert.equal(msgs[1].role, 'user');
       assert.equal(msgs[1].content, '我要交朋友');
       assert.equal(msgs[2].role, 'assistant');

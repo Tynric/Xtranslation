@@ -2324,6 +2324,27 @@
       sourceArea.rows = 2;
       sourceArea.placeholder = '和 AI 聊聊想发什么（如：我要交朋友 / 再短一点 / 换个更搞笑的），Enter 发送，Shift+Enter 换行';
 
+      const quickPromptsWrap = document.createElement('div');
+      quickPromptsWrap.className = 'xtr-writer-modes';
+      const quickPresets = [
+        { label: '🤝 新人交友(短)', prompt: '我刚起新号，帮我写 3 条简短自然的新人交友互关帖（1~2 句，真诚松弛，不要营销号互关必回腔）' },
+        { label: '📝 新人交友(长)', prompt: '我刚起新号，帮我写 3 条稍微展开一点的新人自我介绍交友帖（4~6 行短段，有生活感，吸引同频朋友互关聊天）' },
+        { label: '👋 找同频搭子', prompt: '帮我写 3 条在 X 上找同频搭子一起聊天分享日常的帖子，自然随和有网感' }
+      ];
+      quickPresets.forEach((item) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'xtr-mode-pill';
+        chip.textContent = item.label;
+        chip.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          sourceArea.value = item.prompt;
+          sendFreeChatTurn();
+        });
+        quickPromptsWrap.appendChild(chip);
+      });
+
       const bottomRow = document.createElement('div');
       bottomRow.className = 'xtr-writer-bottom';
 
@@ -2350,6 +2371,7 @@
       bottomRow.appendChild(clearChatBtn);
       bottomRow.appendChild(genPostBtn);
       manualView.appendChild(chatLog);
+      manualView.appendChild(quickPromptsWrap);
       manualView.appendChild(sourceArea);
       manualView.appendChild(bottomRow);
 

@@ -270,6 +270,14 @@ describe('content.js helpers & continuation state', () => {
         ),
         null
       );
+      assert.equal(
+        content.parseCruiseShortcut(
+          { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Digit4' },
+          { hasVisibleCandidates: true, isActiveBoxEmpty: true }
+        ),
+        'follow'
+      );
+      assert.equal(content.parseCruiseShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, code: 'Digit4' }), 'follow');
       assert.equal(content.parseCruiseShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, code: 'KeyJ' }), 'pick_0');
       assert.equal(content.parseCruiseShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, code: 'KeyK' }), 'pick_1');
       assert.equal(content.parseCruiseShortcut({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, code: 'KeyL' }), 'pick_2');

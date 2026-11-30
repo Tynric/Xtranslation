@@ -488,18 +488,20 @@
       return null;
     }
 
-    // Single 1/2/3 when candidates are visible AND the reply box is still empty -> instant pick!
+    // Single 1/2/3/4 when candidates are visible AND the reply box is still empty -> instant pick or follow!
     if (noMods && hasVisibleCandidates && isActiveBoxEmpty) {
       if (code === 'Digit1') return 'pick_0';
       if (code === 'Digit2') return 'pick_1';
       if (code === 'Digit3') return 'pick_2';
+      if (code === 'Digit4') return 'follow';
     }
 
-    // Zero-conflict macOS Control bindings: Ctrl+J/K/L (pick 1/2/3), Ctrl+R (regen)
+    // Zero-conflict macOS Control bindings: Ctrl+J/K/L (pick 1/2/3), Ctrl+4 (follow), Ctrl+R (regen)
     if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       if (code === 'KeyJ') return 'pick_0';
       if (code === 'KeyK') return 'pick_1';
       if (code === 'KeyL') return 'pick_2';
+      if (code === 'Digit4') return 'follow';
       if (code === 'KeyR') return 'regen';
     }
     return null;
@@ -3469,6 +3471,7 @@
 
   // --- Semi-Auto Keyboard Cruise (Human-in-the-loop: NEVER auto-sends) ---
   const visitedCruiseTweets = new Set();
+  let lastCruisedArticle = null;
   let cruisePill = null;
   let cruiseBusy = false;
   let lastCruiseTriggerAt = 0;
@@ -3525,6 +3528,7 @@
       }
 
       markCruiseTweetVisited(target);
+      lastCruisedArticle = target;
       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
       target.classList.add('xtr-cruise-highlight');
       setTimeout(() => target.classList.remove('xtr-cruise-highlight'), 2000);
@@ -3594,13 +3598,89 @@
     return true;
   }
 
+  function triggerFollowActiveAuthor() {
+    const dialog = document.querySelector('div[role="dialog"]');
+    let targetAuthor = '';
+    if (dialog) {
+      const dialogArticles = Array.from(dialog.querySelectorAll('article[data-testid="tweet"]'));
+      const activeArt = dialogArticles[dialogArticles.length - 1];
+      if (activeArt) targetAuthor = getTweetAuthor(activeArt);
+    }
+
+    const searchScopes = [];
+    if (dialog) searchScopes.push(dialog);
+    if (lastCruisedArticle && document.contains(lastCruisedArticle)) {
+      searchScopes.push(lastCruisedArticle);
+    }
+    if (targetAuthor) {
+      const matching = Array.from(document.querySelectorAll('main article[data-testid="tweet"]')).find(
+        (art) => getTweetAuthor(art) === targetAuthor
+      );
+      if (matching && !searchScopes.includes(matching)) searchScopes.push(matching);
+    }
+    const primaryMain = document.querySelector('main');
+    if (primaryMain && !searchScopes.includes(primaryMain)) {
+      searchScopes.push(primaryMain);
+    }
+
+    const isFollowBtn = (btn) => {
+      if (!btn) return false;
+      const tid = btn.getAttribute?.('data-testid') || '';
+      if (tid.endsWith('-follow') && !tid.endsWith('-unfollow')) return true;
+      const aria = (btn.getAttribute?.('aria-label') || '').trim();
+      return /^(?:Follow|关注)\s*@/i.test(aria);
+    };
+
+    const isAlreadyFollowingBtn = (btn) => {
+      if (!btn) return false;
+      const tid = btn.getAttribute?.('data-testid') || '';
+      return tid.endsWith('-unfollow');
+    };
+
+    for (const scope of searchScopes) {
+      const buttons = Array.from(scope.querySelectorAll?.('button') || []);
+      const followBtn = buttons.find((b) => {
+        if (!isFollowBtn(b)) return false;
+        if (targetAuthor) {
+          const aria = (b.getAttribute?.('aria-label') || '').toLowerCase();
+          if (aria && !aria.includes(targetAuthor.toLowerCase())) return false;
+        }
+        return true;
+      });
+      if (followBtn) {
+        followBtn.click();
+        setCruisePillStatus(`✓ 已关注 ${targetAuthor || '博主'}`);
+        setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2200);
+        return true;
+      }
+
+      const unfollowBtn = buttons.find((b) => {
+        if (!isAlreadyFollowingBtn(b)) return false;
+        if (targetAuthor) {
+          const aria = (b.getAttribute?.('aria-label') || '').toLowerCase();
+          if (aria && !aria.includes(targetAuthor.toLowerCase())) return false;
+        }
+        return true;
+      });
+      if (unfollowBtn) {
+        setCruisePillStatus(`✓ 已关注过 ${targetAuthor || '博主'}`);
+        setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2000);
+        return true;
+      }
+    }
+
+    setCruisePillStatus('未找到直接关注按钮');
+    setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2000);
+    return false;
+  }
+
   function ensureCruisePill() {
     if (cruisePill) return cruisePill;
     cruisePill = document.createElement('button');
     cruisePill.type = 'button';
     cruisePill.className = 'xtr-cruise-pill';
     cruisePill.textContent = '🚀 下一条 (Space)';
-    cruisePill.title = '半自动极速巡航：Space 下一条并生成｜1/2/3 或 ⌃J/K/L 秒选填入｜⌃R 换一批｜⌘Enter 你自己发送';
+    cruisePill.title = '半自动极速巡航：Space 下一条并生成｜1/2/3 或 ⌃J/K/L 秒选填入｜4 或 ⌃4 关注博主｜⌃R 换一批｜⌘Enter 你自己发送';
     cruisePill.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -3637,6 +3717,10 @@
             e.preventDefault();
             e.stopPropagation();
           }
+        } else if (action === 'follow') {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerFollowActiveAuthor();
         } else if (action.startsWith('pick_')) {
           const idx = Number(action.slice(5));
           if (triggerPickCandidate(idx)) {

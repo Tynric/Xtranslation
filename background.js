@@ -554,7 +554,7 @@ async function refinePostDraft({
   };
 }
 
-async function runFreeChatCompose({ prompt = '', history = [] }) {
+async function runFreeChatCompose({ prompt = '', history = [], stance, length, humanQuirks }) {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) {
     throw new Error('请先输入想聊或想写的主题');
@@ -565,7 +565,11 @@ async function runFreeChatCompose({ prompt = '', history = [] }) {
     prompt: cleanPrompt,
     history: Array.isArray(history) ? history : [],
     region,
-    humanQuirks: Boolean(settings.humanQuirks)
+    stance: stance || settings.defaultTone,
+    length: length || settings.defaultLength,
+    persona: settings.effectivePersona,
+    glossary: settings.glossary,
+    humanQuirks: typeof humanQuirks === 'boolean' ? humanQuirks : Boolean(settings.humanQuirks)
   });
 
   const { content: raw } = await callLLM(messages, { temperature: 0.8, jsonMode: true });
@@ -1034,7 +1038,10 @@ async function handleMessage(message) {
   if (message.type === 'FREE_CHAT_COMPOSE') {
     return runFreeChatCompose({
       prompt: message.prompt || '',
-      history: message.history || []
+      history: message.history || [],
+      stance: message.stance,
+      length: message.length,
+      humanQuirks: message.humanQuirks
     });
   }
   if (message.type === 'FETCH_RADAR_TOPICS') {

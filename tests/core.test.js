@@ -344,7 +344,7 @@ describe('lib/core.js', () => {
       assert.match(enFree[1].content, /Looking to make genuine friends on X/);
     });
 
-    it('builds multi-turn free chat messages with zero news framing via buildFreeChatMessages', () => {
+    it('builds multi-turn free chat messages with zero news framing, persona, stance, length, and slang via buildFreeChatMessages', () => {
       const msgs = core.buildFreeChatMessages({
         prompt: '再短一点，加点幽默感',
         history: [
@@ -352,10 +352,17 @@ describe('lib/core.js', () => {
           { role: 'assistant', content: '给你 3 句交友帖' }
         ],
         region: 'zh',
+        stance: 'casual',
+        length: 'micro',
+        persona: '喜欢咖啡和独立开发的随和博主',
         humanQuirks: true
       });
       assert.equal(msgs.length, 4);
       assert.match(msgs[0].content, /严禁强行扯到任何新闻/);
+      assert.match(msgs[0].content, /日常友好/);
+      assert.match(msgs[0].content, /10 个字以内/);
+      assert.match(msgs[0].content, /地道中文口语\/网感俚语/);
+      assert.match(msgs[0].content, /喜欢咖啡和独立开发的随和博主/);
       assert.match(msgs[0].content, /真人手滑感/);
       assert.equal(msgs[1].role, 'user');
       assert.equal(msgs[1].content, '我要交朋友');

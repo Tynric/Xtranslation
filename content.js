@@ -3183,7 +3183,10 @@
           const res = await sendMessageAsync({
             type: 'FREE_CHAT_COMPOSE',
             prompt,
-            history: historySnapshot
+            history: historySnapshot,
+            stance: stanceSelect.value,
+            length: lengthSelect.value,
+            humanQuirks: SETTINGS.humanQuirks !== false
           });
 
           loadingEl.remove();

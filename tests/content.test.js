@@ -310,5 +310,11 @@ describe('content.js helpers & continuation state', () => {
       visited.add(content.getTweetCruiseKey(a2));
       assert.equal(content.pickNextCruiseTweet([aDialog, aNoReply, aAboveViewport, a1Recycled, a2], visited), null);
     });
+
+    it('builds clean Google Images search URL from post headline', () => {
+      const url = content.buildImageSearchUrl('This simple change doubled my agent reliability\n\nSecond line');
+      assert.match(url, /^https:\/\/www\.google\.com\/search\?tbm=isch&q=/);
+      assert.match(url, /This%20simple%20change%20doubled%20my%20agent%20reliability/);
+    });
   });
 });

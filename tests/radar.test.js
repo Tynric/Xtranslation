@@ -304,6 +304,22 @@ describe('lib/radar.js', () => {
       assert.ok(mediaAssets.some((m) => m.type === 'image' && m.url === 'https://i.redd.it/demo-chart.png'));
       assert.ok(mediaAssets.some((m) => m.type === 'link' && m.url === 'https://news.example.com/story'));
     });
+
+    it('derives GitHub OpenGraph preview image and JSON-LD image fallback when og:image is absent', async () => {
+      const ldHtml = '<html><script type="application/ld+json">{"@type":"Article","image":"https://cdn.example.com/ld-hero.png"}</script></html>';
+      const ldMedia = radar.extractMediaFromHtml(ldHtml, 'https://blog.example.com/post');
+      assert.ok(ldMedia.some((m) => m.type === 'image' && m.url === 'https://cdn.example.com/ld-hero.png'));
+
+      globalThis.fetch = async () => ({ ok: false });
+      const { mediaAssets } = await radar.enrichSelectedTopicWithMedia({
+        source: 'GitHub',
+        titleEn: 'Local coding agent',
+        url: 'https://github.com/acme/local-agent'
+      });
+      assert.ok(
+        mediaAssets.some((m) => m.type === 'image' && m.url === 'https://opengraph.githubassets.com/1/acme/local-agent')
+      );
+    });
   });
 });
 

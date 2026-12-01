@@ -174,6 +174,8 @@ describe('lib/core.js', () => {
       assert.match(msgs[0].content, /No Throat-Clearing Openers/);
       assert.match(msgs[0].content, /first_reply/);
       assert.match(msgs[0].content, /NEVER write "I plan to\.\.\."/);
+      assert.match(msgs[0].content, /Line 1 Hook/);
+      assert.match(msgs[0].content, /Reply-Trigger Ending/);
       assert.match(msgs[1].content, /https:\/\/openai\.com\/pricing/);
     });
 

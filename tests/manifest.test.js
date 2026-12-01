@@ -12,6 +12,7 @@ test('manifest.json has expected extension name and valid structure', () => {
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
   assert.deepEqual(manifest.permissions, ['storage', 'downloads']);
   assert.ok(!manifest.permissions.includes('activeTab'), 'unused activeTab permission must not be requested');
+  assert.ok(manifest.host_permissions.includes('<all_urls>'), '<all_urls> is required for captureVisibleTab');
   assert.ok(manifest.icons && manifest.icons['128'], '128px icon must be declared');
   assert.ok(
     fs.existsSync(path.join(__dirname, '..', manifest.icons['128'])),

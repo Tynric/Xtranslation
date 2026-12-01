@@ -2842,10 +2842,11 @@
           const quickVisualBtns = document.createElement('div');
           quickVisualBtns.className = 'xtr-candidate-actions';
 
-          const firstSourceUrl =
-            mediaAssetsList.find((m) => m && m.type !== 'image' && /^https?:\/\//i.test(m.url))?.url ||
-            extractUrls(draft.firstReply || draft.mainPost || '')[0] ||
-            '';
+          const externalLink = mediaAssetsList.find(
+            (m) => m && m.type === 'link' && /^https?:\/\//i.test(m.url) && !/(?:x\.com|twitter\.com)\//i.test(m.url)
+          )?.url;
+          const anyLink = mediaAssetsList.find((m) => m && m.type !== 'image' && /^https?:\/\//i.test(m.url))?.url;
+          const firstSourceUrl = externalLink || anyLink || extractUrls(draft.firstReply || draft.mainPost || '')[0] || '';
 
           const capturePageBtn = document.createElement('button');
           capturePageBtn.type = 'button';

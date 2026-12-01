@@ -771,6 +771,9 @@ async function captureUrlScreenshot(url) {
       throw new Error('无法打开原文截图窗口');
     }
 
+    const isSpaSite = /(?:^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com|reddit\.com|github\.com)\/)/i.test(cleanUrl);
+    const settleDelayMs = isSpaSite ? 2600 : 1200;
+
     await new Promise((resolve) => {
       let done = false;
       const finish = () => {
@@ -782,10 +785,10 @@ async function captureUrlScreenshot(url) {
       };
       const onUpdated = (updatedTabId, changeInfo) => {
         if (updatedTabId === tabId && changeInfo?.status === 'complete') {
-          setTimeout(finish, 700);
+          setTimeout(finish, settleDelayMs);
         }
       };
-      const timer = setTimeout(finish, 10000);
+      const timer = setTimeout(finish, 12000);
       chrome.tabs?.onUpdated?.addListener?.(onUpdated);
     });
 

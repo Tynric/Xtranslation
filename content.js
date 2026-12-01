@@ -1710,7 +1710,7 @@
                 ev.stopPropagation();
                 saveBtn.disabled = true;
                 try {
-                  const modeNames = { free_topic: '自由主题', news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
+                  const modeNames = { free_topic: '自由主题', curated_list: '整合合集', news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
                   const tweetMedia = [
                     ...(images || []).map((img) => ({ type: 'image', url: img.url, label: '原帖配图' })),
                     ...(curDraft.mediaAssets || [])
@@ -2342,6 +2342,7 @@
       const quickPromptsWrap = document.createElement('div');
       quickPromptsWrap.className = 'xtr-writer-modes';
       const quickPresets = [
+        { label: '📦 技能/仓库整合', prompt: '帮我写一条高收藏率的 AI Skill / 开源仓库整合帖（英文或按我当前地区语言）：开头用钩子 + ⬇️，按类别分组，每类下面用 1. 2. 3. 编号 + 👉 写清名称和一句话用途，结尾引导评论 👇' },
         { label: '🤝 新人交友(短)', prompt: '我刚起新号，帮我写 3 条简短自然的新人交友互关帖（1~2 句，真诚松弛，不要营销号互关必回腔）' },
         { label: '📝 新人交友(长)', prompt: '我刚起新号，帮我写 3 条稍微展开一点的新人自我介绍交友帖（4~6 行短段，有生活感，吸引同频朋友互关聊天）' },
         { label: '👋 找同频搭子', prompt: '帮我写 3 条在 X 上找同频搭子一起聊天分享日常的帖子，自然随和有网感' }
@@ -2609,7 +2610,7 @@
             e.stopPropagation();
             saveBtn.disabled = true;
             try {
-              const modeNames = { free_topic: '自由主题', news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
+              const modeNames = { free_topic: '自由主题', curated_list: '整合合集', news_post: '新闻快评', long_article: '深度长文', method_guide: '方法实战' };
               const updated = await sendMessageAsync({
                 type: 'SAVE_DRAFT',
                 draft: {

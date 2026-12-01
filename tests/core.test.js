@@ -169,6 +169,11 @@ describe('lib/core.js', () => {
         core.formatPostLineBreaks(zhDense),
         '刚来推不久。\n\n想多认识点同频朋友！\n\n平时主要折腾独立开发和咖啡。'
       );
+      const listInput = '🛠️ Coding Skills\n1. Claude Code 👉 Automates PR reviews\n2. Cursor Rules 👉 Enforces project style';
+      assert.equal(
+        core.formatPostLineBreaks(listInput),
+        '🛠️ Coding Skills\n\n1. Claude Code 👉 Automates PR reviews\n\n2. Cursor Rules 👉 Enforces project style'
+      );
     });
 
     it('extracts unique URLs from source notes', () => {
@@ -357,6 +362,21 @@ describe('lib/core.js', () => {
       });
       assert.match(enFree[0].content, /Do NOT force Big Tech\/AI news framing/);
       assert.match(enFree[1].content, /Looking to make genuine friends on X/);
+
+      assert.equal(core.normalizePostMode('curated_list'), 'curated_list');
+      const enCurated = core.buildPostDraftMessages({
+        source: '1. repo-a 2. repo-b',
+        postMode: 'curated_list',
+        region: 'en'
+      });
+      assert.match(enCurated[0].content, /⬇️/);
+      assert.match(enCurated[0].content, /👉/);
+      const zhCurated = core.buildPostDraftMessages({
+        source: '整理几个好用的 agent skills',
+        postMode: 'curated_list',
+        region: 'zh'
+      });
+      assert.match(zhCurated[0].content, /1\. 名称 👉/);
     });
 
     it('builds multi-turn free chat messages with zero news framing, persona, stance, length, and slang via buildFreeChatMessages', () => {

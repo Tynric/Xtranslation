@@ -30,6 +30,7 @@ const {
   stripImagesFromMessages,
   hasImageContent,
   sanitizeMiddleDots,
+  formatPostLineBreaks,
   composePersonaText,
   normalizeRegion,
   normalizePostMode,
@@ -492,7 +493,7 @@ async function generatePostDraft({
 
   const { content: raw, visionFallback } = await callLLM(messages, { temperature: 0.65, jsonMode: true });
   const parsed = parseJsonSafely(raw);
-  const mainPost = sanitizeMiddleDots(parsed?.main_post || '');
+  const mainPost = formatPostLineBreaks(parsed?.main_post || '');
   if (!mainPost) {
     throw new Error('未能生成成稿内容，请重试');
   }
@@ -537,7 +538,7 @@ async function refinePostDraft({
   const temperature = action === 'rewrite' ? 0.8 : 0.68;
   const { content: raw, visionFallback } = await callLLM(messages, { temperature, jsonMode: true });
   const parsed = parseJsonSafely(raw);
-  const mainPost = sanitizeMiddleDots(parsed?.main_post || '');
+  const mainPost = formatPostLineBreaks(parsed?.main_post || '');
   if (!mainPost) {
     throw new Error(action === 'rewrite' ? '重写失败，请重试' : '扩写失败，请重试');
   }
@@ -580,7 +581,7 @@ async function runFreeChatCompose({ prompt = '', history = [], stance, length, h
     .slice(0, 4)
     .map((item, i) => ({
       label: sanitizeMiddleDots(String(item.label || item.style || `版本 ${i + 1}`).trim()),
-      text: sanitizeMiddleDots(String(item.text || item.en).replace(/^["“]|["”]$/g, '').trim())
+      text: formatPostLineBreaks(String(item.text || item.en).replace(/^["“]|["”]$/g, '').trim())
     }));
 
   if (suggestions.length === 0) {

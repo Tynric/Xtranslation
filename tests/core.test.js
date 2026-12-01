@@ -158,6 +158,19 @@ describe('lib/core.js', () => {
       assert.equal(core.sanitizeMiddleDots(input).includes('•'), false);
     });
 
+    it('formats short multi-sentence posts into airy blank-line paragraphs without breaking decimals or versions', () => {
+      const enDense = 'I built a local agent in 3 hours. Token usage dropped 40.5% on v1.2! What are you building right now?';
+      assert.equal(
+        core.formatPostLineBreaks(enDense),
+        'I built a local agent in 3 hours.\n\nToken usage dropped 40.5% on v1.2!\n\nWhat are you building right now?'
+      );
+      const zhDense = '刚来推不久。想多认识点同频朋友！平时主要折腾独立开发和咖啡。';
+      assert.equal(
+        core.formatPostLineBreaks(zhDense),
+        '刚来推不久。\n\n想多认识点同频朋友！\n\n平时主要折腾独立开发和咖啡。'
+      );
+    });
+
     it('extracts unique URLs from source notes', () => {
       const urls = core.extractUrls('See https://openai.com/blog/test and https://openai.com/blog/test plus http://example.com/a');
       assert.deepEqual(urls, ['https://openai.com/blog/test', 'http://example.com/a']);

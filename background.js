@@ -747,6 +747,60 @@ async function fetchMediaAsDataUrlForAttach(url) {
   };
 }
 
+async function captureUrlScreenshot(url) {
+  const cleanUrl = String(url || '').trim();
+  if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) {
+    throw new Error('没有可截取的原文链接');
+  }
+  if (typeof chrome === 'undefined' || !chrome.windows?.create || !chrome.tabs?.captureVisibleTab) {
+    throw new Error('当前浏览器环境不支持网页截图');
+  }
+
+  let win = null;
+  try {
+    win = await chrome.windows.create({
+      url: cleanUrl,
+      type: 'popup',
+      width: 1280,
+      height: 860,
+      focused: false
+    });
+    const tabId = win?.tabs?.[0]?.id;
+    const winId = win?.id;
+    if (!tabId || !winId) {
+      throw new Error('无法打开原文截图窗口');
+    }
+
+    await new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        chrome.tabs?.onUpdated?.removeListener?.(onUpdated);
+        clearTimeout(timer);
+        resolve();
+      };
+      const onUpdated = (updatedTabId, changeInfo) => {
+        if (updatedTabId === tabId && changeInfo?.status === 'complete') {
+          setTimeout(finish, 700);
+        }
+      };
+      const timer = setTimeout(finish, 10000);
+      chrome.tabs?.onUpdated?.addListener?.(onUpdated);
+    });
+
+    const dataUrl = await chrome.tabs.captureVisibleTab(winId, { format: 'png' });
+    if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+      throw new Error('截图返回为空，请重试');
+    }
+    return dataUrl;
+  } finally {
+    if (win?.id && chrome.windows?.remove) {
+      await chrome.windows.remove(win.id).catch(() => {});
+    }
+  }
+}
+
 async function generateAiImageForDraft({ title = '', mainPost = '' }) {
   const settings = await getSettings();
   if (!settings.imageGenEnabled) {
@@ -1065,6 +1119,9 @@ async function handleMessage(message) {
   if (message.type === 'FETCH_MEDIA_DATA_URL') {
     return fetchMediaAsDataUrlForAttach(message.url);
   }
+  if (message.type === 'CAPTURE_URL_SCREENSHOT') {
+    return captureUrlScreenshot(message.url);
+  }
   if (message.type === 'GENERATE_AI_IMAGE') {
     return generateAiImageForDraft({
       title: message.title || '',
@@ -1117,6 +1174,7 @@ if (typeof module === 'object' && module.exports) {
     runFreeChatCompose,
     fetchRadarTopics,
     draftFromSelectedTopic,
+    captureUrlScreenshot,
     resolveImagesForLLM,
     _resetCacheForTest: () => {
       translationCache.clear();

@@ -466,4 +466,46 @@ describe('background.js', () => {
     assert.equal(res.suggestions[0].label, '随性 自然');
     assert.match(res.suggestions[0].text, /认识几个能一起吹水/);
   });
+
+  it('captures a real webpage screenshot via CAPTURE_URL_SCREENSHOT and closes the temp window', async () => {
+    const removedWindows = [];
+    let updateListener = null;
+    const mockChrome = createChromeMock({});
+    mockChrome.windows = {
+      create: async (opts) => {
+        assert.equal(opts.url, 'https://openai.com/blog/test');
+        assert.equal(opts.width, 1280);
+        setTimeout(() => {
+          if (updateListener) updateListener(77, { status: 'complete' });
+        }, 10);
+        return { id: 99, tabs: [{ id: 77 }] };
+      },
+      remove: async (id) => {
+        removedWindows.push(id);
+      }
+    };
+    mockChrome.tabs = {
+      onUpdated: {
+        addListener: (fn) => {
+          updateListener = fn;
+        },
+        removeListener: () => {
+          updateListener = null;
+        }
+      },
+      captureVisibleTab: async (winId) => {
+        assert.equal(winId, 99);
+        return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+      }
+    };
+    globalThis.chrome = mockChrome;
+
+    const dataUrl = await bg.handleMessage({
+      type: 'CAPTURE_URL_SCREENSHOT',
+      url: 'https://openai.com/blog/test'
+    });
+
+    assert.equal(dataUrl, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==');
+    assert.deepEqual(removedWindows, [99]);
+  });
 });

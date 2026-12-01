@@ -541,98 +541,6 @@
     return null;
   }
 
-  function renderLocalVisualCardDataUrl(titleText, bodyText) {
-    if (typeof document === 'undefined') return '';
-    const canvas = document.createElement('canvas');
-    canvas.width = 1200;
-    canvas.height = 675;
-    const ctx = canvas.getContext?.('2d');
-    if (!ctx) return '';
-
-    // Dark-mode X-native tech card background
-    const grad = ctx.createLinearGradient(0, 0, 1200, 675);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(0.55, '#0b0f19');
-    grad.addColorStop(1, '#111827');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 1200, 675);
-
-    // Subtle top accent bar & border
-    const accent = ctx.createLinearGradient(64, 0, 1136, 0);
-    accent.addColorStop(0, '#1d9bf0');
-    accent.addColorStop(1, '#10b981');
-    ctx.fillStyle = accent;
-    ctx.fillRect(64, 54, 140, 6);
-
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(36, 36, 1128, 603);
-
-    const wrapLines = (text, maxWidth, maxLines) => {
-      const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ');
-      const lines = [];
-      let cur = '';
-      for (const w of words) {
-        const test = cur ? `${cur} ${w}` : w;
-        if (ctx.measureText(test).width > maxWidth && cur) {
-          lines.push(cur);
-          cur = w;
-          if (lines.length >= maxLines) break;
-        } else {
-          cur = test;
-        }
-      }
-      if (cur && lines.length < maxLines) lines.push(cur);
-      return lines;
-    };
-
-    const rawParas = String(bodyText || '')
-      .split(/\n+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const headline = String(titleText || '').trim() || rawParas[0] || 'AI Builder Note';
-    const subParas = String(titleText || '').trim() ? rawParas.slice(0, 3) : rawParas.slice(1, 4);
-
-    // Headline
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 42px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    const headLines = wrapLines(headline, 1060, 3);
-    let y = 132;
-    for (const line of headLines) {
-      ctx.fillText(line, 64, y);
-      y += 56;
-    }
-
-    // Key points
-    y += 18;
-    ctx.font = '400 26px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.fillStyle = '#cbd5e1';
-    for (const para of subParas) {
-      if (y > 550) break;
-      const pLines = wrapLines(para, 1020, 2);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillText('▸', 64, y);
-      ctx.fillStyle = '#cbd5e1';
-      for (const pl of pLines) {
-        if (y > 565) break;
-        ctx.fillText(pl, 96, y);
-        y += 38;
-      }
-      y += 14;
-    }
-
-    // Footer tag
-    ctx.fillStyle = '#64748b';
-    ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-    ctx.fillText('AI Notes · Quick Visual Breakdown', 64, 608);
-
-    try {
-      return canvas.toDataURL('image/png');
-    } catch {
-      return '';
-    }
-  }
-
   function buildImageSearchUrl(text) {
     const firstLine = String(text || '')
       .split(/\n+/)
@@ -2934,11 +2842,19 @@
           const quickVisualBtns = document.createElement('div');
           quickVisualBtns.className = 'xtr-candidate-actions';
 
-          const genCardBtn = document.createElement('button');
-          genCardBtn.type = 'button';
-          genCardBtn.className = 'xtr-mini-btn is-primary';
-          genCardBtn.textContent = '🎨 生成配图卡';
-          genCardBtn.title = '零费用本地生成 1200×675 暗黑科技风要点配图卡，可直接附到发帖框';
+          const firstSourceUrl =
+            mediaAssetsList.find((m) => m && m.type !== 'image' && /^https?:\/\//i.test(m.url))?.url ||
+            extractUrls(draft.firstReply || draft.mainPost || '')[0] ||
+            '';
+
+          const capturePageBtn = document.createElement('button');
+          capturePageBtn.type = 'button';
+          capturePageBtn.className = 'xtr-mini-btn is-primary';
+          capturePageBtn.textContent = '📸 截取原文界面';
+          capturePageBtn.title = firstSourceUrl
+            ? `自动截取原文真实网页界面 (${firstSourceUrl})`
+            : '当前成稿没有原文链接可截取';
+          if (!firstSourceUrl) capturePageBtn.style.display = 'none';
 
           const searchImgBtn = document.createElement('button');
           searchImgBtn.type = 'button';
@@ -2950,7 +2866,7 @@
             window.open(buildImageSearchUrl(draft.title || draft.mainPost), '_blank', 'noopener');
           });
 
-          quickVisualBtns.appendChild(genCardBtn);
+          quickVisualBtns.appendChild(capturePageBtn);
           quickVisualBtns.appendChild(searchImgBtn);
           mediaHeaderRow.appendChild(quickVisualBtns);
 
@@ -2989,7 +2905,7 @@
                 if (asset.url.startsWith('data:')) {
                   const a = document.createElement('a');
                   a.href = asset.url;
-                  a.download = `x-copilot-card-${Date.now()}.png`;
+                  a.download = `x-copilot-screenshot-${Date.now()}.png`;
                   a.click();
                 } else {
                   await sendMessageAsync({ type: 'DOWNLOAD_MEDIA', url: asset.url, mediaType: 'image' });
@@ -3019,16 +2935,28 @@
             grid.appendChild(card);
           };
 
-          genCardBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const dataUrl = renderLocalVisualCardDataUrl(draft.title || '', draft.mainPost || '');
-            if (dataUrl) {
-              const cardAsset = { type: 'image', url: dataUrl, label: '要点配图卡' };
-              mediaAssetsList.unshift(cardAsset);
-              addImageCard(cardAsset);
-              genCardBtn.textContent = '✓ 已生成';
-              setTimeout(() => (genCardBtn.textContent = '🎨 生成配图卡'), 1500);
+          const triggerCaptureUrl = async (targetUrl, btnEl, origLabel) => {
+            if (!targetUrl) return;
+            btnEl.disabled = true;
+            btnEl.textContent = '截图中...';
+            try {
+              const dataUrl = await sendMessageAsync({ type: 'CAPTURE_URL_SCREENSHOT', url: targetUrl });
+              const shotAsset = { type: 'image', url: dataUrl, label: '原文界面截图' };
+              mediaAssetsList.unshift(shotAsset);
+              addImageCard(shotAsset);
+              btnEl.textContent = '✓ 已截取';
+              setTimeout(() => (btnEl.textContent = origLabel), 1800);
+            } catch (err) {
+              statusSpan.textContent = `⚠ ${err.message}`;
+              btnEl.textContent = origLabel;
+            } finally {
+              btnEl.disabled = false;
             }
+          };
+
+          capturePageBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            triggerCaptureUrl(firstSourceUrl, capturePageBtn, '📸 截取原文界面');
           });
 
           const addOtherRow = (asset) => {
@@ -3044,6 +2972,19 @@
 
             const acts = document.createElement('div');
             acts.className = 'xtr-candidate-actions';
+
+            if (asset.type !== 'video' && /^https?:\/\//i.test(asset.url)) {
+              const shotBtn = document.createElement('button');
+              shotBtn.type = 'button';
+              shotBtn.className = 'xtr-mini-btn is-primary';
+              shotBtn.textContent = '📸 截屏';
+              shotBtn.title = '后台打开此链接并截取 1280×860 真实网页界面';
+              shotBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                triggerCaptureUrl(asset.url, shotBtn, '📸 截屏');
+              });
+              acts.appendChild(shotBtn);
+            }
 
             if (asset.type === 'video') {
               const dlVidBtn = document.createElement('button');

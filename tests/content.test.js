@@ -373,6 +373,14 @@ describe('content.js helpers & continuation state', () => {
         { goldenOnly: true, goldenOpts: opts }
       );
       assert.equal(picked, goldenTweet);
+
+      const selfTweet = makeTimedTweet({ handle: 'TynricCarter', minutesAgo: 2, verified: true, replies: 0, statusId: '5' });
+      const skippedSelf = content.pickNextCruiseTweet(
+        [selfTweet, goldenTweet],
+        new Set(),
+        { selfHandle: '@TynricCarter' }
+      );
+      assert.equal(skippedSelf, goldenTweet);
     });
 
     it('strictly matches only the target author Follow button and never clicks another user or unfollows', () => {

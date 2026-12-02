@@ -491,6 +491,14 @@
     return _getTweetCruiseKey(article, { getTweetAuthor, extractTextWithEmojis });
   }
 
+  function getLoggedInSelfHandle() {
+    if (typeof document === 'undefined') return '';
+    const profileLink = document.querySelector('a[data-testid="AppTabBar_Profile_Link"]');
+    const href = profileLink?.getAttribute?.('href') || '';
+    const m = href.match(/^\/([A-Za-z0-9_]{1,30})(?:\/)?$/);
+    return m ? `@${m[1]}` : '';
+  }
+
   function getGoldenOptions() {
     return {
       nowMs: Date.now(),
@@ -3602,9 +3610,11 @@
       }
 
       const queryArticles = () => Array.from(document.querySelectorAll('main article[data-testid="tweet"]'));
-      const pickOpts = SETTINGS.goldenOnlyCruise
-        ? { goldenOnly: true, goldenOpts: getGoldenOptions() }
-        : {};
+      const selfHandle = getLoggedInSelfHandle();
+      const pickOpts = {
+        selfHandle,
+        ...(SETTINGS.goldenOnlyCruise ? { goldenOnly: true, goldenOpts: getGoldenOptions() } : {})
+      };
       let target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets, pickOpts);
       if (!target) {
         window.scrollBy({ top: 420, behavior: 'smooth' });
@@ -3857,9 +3867,14 @@
 
   function badgeGoldenTimelineTweets() {
     const opts = getGoldenOptions();
+    const selfLower = getLoggedInSelfHandle().replace(/^@+/, '').toLowerCase();
     document.querySelectorAll('main article[data-testid="tweet"]:not([data-xtr-golden-checked])').forEach((article) => {
       if (article.closest('div[role="dialog"]')) return;
       article.dataset.xtrGoldenChecked = '1';
+      if (selfLower) {
+        const author = getTweetAuthor(article).replace(/^@+/, '').toLowerCase();
+        if (author && author === selfLower) return;
+      }
       const res = evaluateGoldenTweet(article, opts);
       if (!res.isGolden) return;
       const userNameRow = article.querySelector('div[data-testid="User-Name"]');

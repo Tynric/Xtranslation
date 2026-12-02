@@ -175,7 +175,7 @@ function loadSettings() {
       humanQuirks: true,
       showCruisePill: true,
       goldenOnlyCruise: false,
-      goldenMaxAgeMin: 30,
+      goldenMaxAgeMin: 240,
       goldenMaxReplies: 50,
       vipHandles: ''
     },
@@ -218,7 +218,7 @@ function loadSettings() {
       if (els.humanQuirks) els.humanQuirks.checked = items.humanQuirks !== false;
       if (els.showCruisePill) els.showCruisePill.checked = items.showCruisePill !== false;
       if (els.goldenOnlyCruise) els.goldenOnlyCruise.checked = Boolean(items.goldenOnlyCruise);
-      if (els.goldenMaxAgeMin) els.goldenMaxAgeMin.value = String(items.goldenMaxAgeMin || 30);
+      if (els.goldenMaxAgeMin) els.goldenMaxAgeMin.value = String(items.goldenMaxAgeMin || 240);
       if (els.goldenMaxReplies) els.goldenMaxReplies.value = String(items.goldenMaxReplies || 50);
       if (els.vipHandles) els.vipHandles.value = items.vipHandles || '';
       syncRegionUI();
@@ -265,7 +265,7 @@ function saveSettings(silent = false) {
       humanQuirks: els.humanQuirks ? els.humanQuirks.checked : true,
       showCruisePill: els.showCruisePill ? els.showCruisePill.checked : true,
       goldenOnlyCruise: els.goldenOnlyCruise ? els.goldenOnlyCruise.checked : false,
-      goldenMaxAgeMin: els.goldenMaxAgeMin ? Number(els.goldenMaxAgeMin.value) || 30 : 30,
+      goldenMaxAgeMin: els.goldenMaxAgeMin ? Number(els.goldenMaxAgeMin.value) || 240 : 240,
       goldenMaxReplies: els.goldenMaxReplies ? Number(els.goldenMaxReplies.value) || 50 : 50,
       vipHandles: els.vipHandles ? els.vipHandles.value.trim() : ''
     };

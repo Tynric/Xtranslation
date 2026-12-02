@@ -43,7 +43,7 @@
     humanQuirks: true,
     showCruisePill: true,
     goldenOnlyCruise: false,
-    goldenMaxAgeMin: 30,
+    goldenMaxAgeMin: 240,
     goldenMaxReplies: 50,
     vipHandles: '',
     defaultTone: 'mix',
@@ -503,7 +503,7 @@
     return {
       nowMs: Date.now(),
       vipSet: parseVipHandles(SETTINGS.vipHandles),
-      maxAgeMin: Number(SETTINGS.goldenMaxAgeMin) || 30,
+      maxAgeMin: Number(SETTINGS.goldenMaxAgeMin) || 240,
       maxReplies: Number(SETTINGS.goldenMaxReplies) || 50,
       getTweetAuthor
     };
@@ -675,7 +675,7 @@
       updateGoldenTogglePill();
     }
     if (changes.goldenMaxAgeMin) {
-      SETTINGS.goldenMaxAgeMin = Number(changes.goldenMaxAgeMin.newValue) || 30;
+      SETTINGS.goldenMaxAgeMin = Number(changes.goldenMaxAgeMin.newValue) || 240;
     }
     if (changes.goldenMaxReplies) {
       SETTINGS.goldenMaxReplies = Number(changes.goldenMaxReplies.newValue) || 50;

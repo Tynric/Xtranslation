@@ -882,3 +882,48 @@
 .xtr-chat-input {
   min-height: 46px;
 }
+
+/* Golden Reply Window Badge & Filter Pill */
+.xtr-golden-pill {
+  position: fixed;
+  right: 20px;
+  bottom: 258px;
+  z-index: 9999;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: rgba(15, 20, 25, 0.92);
+  color: #fde68a;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(8px);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.xtr-golden-pill.is-active {
+  background: rgba(245, 158, 11, 0.92);
+  border-color: rgba(245, 158, 11, 0.98);
+  color: #1c1100;
+}
+
+.xtr-golden-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #f59e0b;
+  white-space: nowrap;
+}
+
+.xtr-golden-badge.is-vip {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #f87171;
+}

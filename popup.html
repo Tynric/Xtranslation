@@ -466,6 +466,33 @@
           <label for="showCruisePill">显示右下角巡航按钮（Space 下一条）</label>
           <input type="checkbox" class="switch" id="showCruisePill" checked />
         </div>
+        <div class="toggle-row" id="goldenOnlyCruiseRow">
+          <label for="goldenOnlyCruise">🎯 巡航仅停在黄金抢评帖 / 重点大 V</label>
+          <input type="checkbox" class="switch" id="goldenOnlyCruise" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="goldenMaxAgeMin">黄金时间窗口</label>
+            <select id="goldenMaxAgeMin">
+              <option value="15">15 分钟内</option>
+              <option value="30" selected>30 分钟内</option>
+              <option value="60">60 分钟内</option>
+              <option value="120">2 小时内</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="goldenMaxReplies">最大已有评论数</label>
+            <select id="goldenMaxReplies">
+              <option value="20">≤ 20 条</option>
+              <option value="50" selected>≤ 50 条</option>
+              <option value="100">≤ 100 条</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="vipHandles">重点大 V 清单（逗号或空格分隔）</label>
+          <input type="text" id="vipHandles" placeholder="@karpathy, @levelsio, @sama, @AnthropicAI" />
+        </div>
         <div class="toggle-row" id="autoTranslateRow">
           <label for="autoTranslate">滚动时自动翻译英文推文</label>
           <input type="checkbox" class="switch" id="autoTranslate" />

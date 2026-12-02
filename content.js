@@ -26,6 +26,9 @@
     isEditableEventTarget,
     parseCruiseShortcut,
     getTweetCruiseKey: _getTweetCruiseKey,
+    parseVipHandles,
+    parseCompactCount,
+    evaluateGoldenTweet: _evaluateGoldenTweet,
     pickNextCruiseTweet: _pickNextCruiseTweet,
     buildImageSearchUrl
   } = CRUISE;
@@ -38,6 +41,10 @@
     showSlangNotes: true,
     humanQuirks: true,
     showCruisePill: true,
+    goldenOnlyCruise: false,
+    goldenMaxAgeMin: 30,
+    goldenMaxReplies: 50,
+    vipHandles: '',
     defaultTone: 'mix',
     defaultLength: 'auto'
   };
@@ -483,8 +490,26 @@
     return _getTweetCruiseKey(article, { getTweetAuthor, extractTextWithEmojis });
   }
 
-  function pickNextCruiseTweet(articles, visitedSet) {
-    return _pickNextCruiseTweet(articles, visitedSet, { getTweetAuthor, extractTextWithEmojis });
+  function getGoldenOptions() {
+    return {
+      nowMs: Date.now(),
+      vipSet: parseVipHandles(SETTINGS.vipHandles),
+      maxAgeMin: Number(SETTINGS.goldenMaxAgeMin) || 30,
+      maxReplies: Number(SETTINGS.goldenMaxReplies) || 50,
+      getTweetAuthor
+    };
+  }
+
+  function evaluateGoldenTweet(article, opts) {
+    return _evaluateGoldenTweet(article, { getTweetAuthor, ...(opts || {}) });
+  }
+
+  function pickNextCruiseTweet(articles, visitedSet, extra = {}) {
+    return _pickNextCruiseTweet(articles, visitedSet, {
+      getTweetAuthor,
+      extractTextWithEmojis,
+      ...extra
+    });
   }
 
   // Export testable helpers in Node test environment
@@ -503,6 +528,9 @@
       renderErrorMessage,
       parseCruiseShortcut,
       getTweetCruiseKey,
+      parseVipHandles,
+      parseCompactCount,
+      evaluateGoldenTweet,
       pickNextCruiseTweet,
       buildImageSearchUrl,
       recordSelectedCandidate,
@@ -631,6 +659,19 @@
     if (changes.showCruisePill) {
       SETTINGS.showCruisePill = changes.showCruisePill.newValue !== false;
       updateCruisePillVisibility();
+    }
+    if (changes.goldenOnlyCruise) {
+      SETTINGS.goldenOnlyCruise = Boolean(changes.goldenOnlyCruise.newValue);
+      updateGoldenTogglePill();
+    }
+    if (changes.goldenMaxAgeMin) {
+      SETTINGS.goldenMaxAgeMin = Number(changes.goldenMaxAgeMin.newValue) || 30;
+    }
+    if (changes.goldenMaxReplies) {
+      SETTINGS.goldenMaxReplies = Number(changes.goldenMaxReplies.newValue) || 50;
+    }
+    if (changes.vipHandles) {
+      SETTINGS.vipHandles = String(changes.vipHandles.newValue || '');
     }
     if (changes.defaultTone) {
       SETTINGS.defaultTone = normalizeStance(changes.defaultTone.newValue);
@@ -3559,15 +3600,23 @@
       }
 
       const queryArticles = () => Array.from(document.querySelectorAll('main article[data-testid="tweet"]'));
-      let target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets);
+      const pickOpts = SETTINGS.goldenOnlyCruise
+        ? { goldenOnly: true, goldenOpts: getGoldenOptions() }
+        : {};
+      let target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets, pickOpts);
       if (!target) {
         window.scrollBy({ top: 420, behavior: 'smooth' });
         await new Promise((r) => setTimeout(r, 520));
-        target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets);
+        target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets, pickOpts);
+      }
+      if (!target && SETTINGS.goldenOnlyCruise) {
+        window.scrollBy({ top: 520, behavior: 'smooth' });
+        await new Promise((r) => setTimeout(r, 520));
+        target = pickNextCruiseTweet(queryArticles(), visitedCruiseTweets, pickOpts);
       }
 
       if (!target) {
-        setCruisePillStatus('🚀 已到底部，请先下滚');
+        setCruisePillStatus(SETTINGS.goldenOnlyCruise ? '🎯 附近暂无黄金帖，请下滚' : '🚀 已到底部，请先下滚');
         setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 1800);
         return;
       }
@@ -3734,9 +3783,64 @@
     cruisePill.style.bottom = 'auto';
   }
 
+  let goldenTogglePill = null;
+
+  function updateGoldenTogglePill() {
+    if (!goldenTogglePill) return;
+    const hidden = SETTINGS.showCruisePill === false;
+    goldenTogglePill.style.display = hidden ? 'none' : '';
+    const on = Boolean(SETTINGS.goldenOnlyCruise);
+    goldenTogglePill.textContent = on ? '🎯 仅黄金帖: 开' : '🎯 仅黄金帖: 关';
+    goldenTogglePill.classList.toggle('is-active', on);
+  }
+
+  function ensureGoldenTogglePill() {
+    if (goldenTogglePill) {
+      updateGoldenTogglePill();
+      return goldenTogglePill;
+    }
+    goldenTogglePill = document.createElement('button');
+    goldenTogglePill.type = 'button';
+    goldenTogglePill.className = 'xtr-golden-pill';
+    goldenTogglePill.title = '开启后按 Space 只跳到黄金抢评帖（蓝标+刚发不久+低评论）或重点大 V 新帖';
+    goldenTogglePill.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      SETTINGS.goldenOnlyCruise = !SETTINGS.goldenOnlyCruise;
+      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+        chrome.storage.sync.set({ goldenOnlyCruise: SETTINGS.goldenOnlyCruise });
+      }
+      updateGoldenTogglePill();
+    });
+    document.body.appendChild(goldenTogglePill);
+    updateGoldenTogglePill();
+    return goldenTogglePill;
+  }
+
+  function badgeGoldenTimelineTweets() {
+    const opts = getGoldenOptions();
+    document.querySelectorAll('main article[data-testid="tweet"]:not([data-xtr-golden-checked])').forEach((article) => {
+      if (article.closest('div[role="dialog"]')) return;
+      article.dataset.xtrGoldenChecked = '1';
+      const res = evaluateGoldenTweet(article, opts);
+      if (!res.isGolden) return;
+      const userNameRow = article.querySelector('div[data-testid="User-Name"]');
+      if (!userNameRow || userNameRow.querySelector('.xtr-golden-badge')) return;
+      const badge = document.createElement('span');
+      badge.className = res.isVip ? 'xtr-golden-badge is-vip' : 'xtr-golden-badge';
+      badge.textContent = res.label;
+      badge.title = res.isVip
+        ? `重点关注大 V（当前 ${res.replyCount} 条评论）`
+        : `黄金抢评窗口（蓝标认证 · 当前仅 ${res.replyCount} 条评论）`;
+      userNameRow.appendChild(badge);
+    });
+  }
+
   function updateCruisePillVisibility() {
-    if (!cruisePill) return;
-    cruisePill.style.display = SETTINGS.showCruisePill === false ? 'none' : '';
+    if (cruisePill) {
+      cruisePill.style.display = SETTINGS.showCruisePill === false ? 'none' : '';
+    }
+    updateGoldenTogglePill();
   }
 
   function ensureCruisePill() {
@@ -3867,6 +3971,8 @@
   function scanPage() {
     ensureFloatingPill();
     ensureCruisePill();
+    ensureGoldenTogglePill();
+    badgeGoldenTimelineTweets();
 
     document.querySelectorAll('[data-testid="tweetText"]:not([data-xtr-enhanced])').forEach((el) => {
       enhanceTweetText(el);

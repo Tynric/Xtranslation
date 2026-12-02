@@ -316,5 +316,57 @@ describe('content.js helpers & continuation state', () => {
       assert.match(url, /^https:\/\/www\.google\.com\/search\?tbm=isch&q=/);
       assert.match(url, /This%20simple%20change%20doubled%20my%20agent%20reliability/);
     });
+
+    it('evaluates golden reply window and VIP handles and filters pickNextCruiseTweet when goldenOnly is enabled', () => {
+      const nowMs = Date.parse('2026-12-02T12:00:00Z');
+      const vipSet = content.parseVipHandles('@karpathy, levelsio');
+      assert.equal(vipSet.has('karpathy'), true);
+      assert.equal(vipSet.has('levelsio'), true);
+      assert.equal(content.parseCompactCount('1.2K'), 1200);
+      assert.equal(content.parseCompactCount('18 Replies'), 18);
+
+      const makeTimedTweet = ({ handle, minutesAgo, verified, replies, statusId }) => ({
+        closest: () => null,
+        querySelector: (sel) => {
+          if (sel === 'time') return { getAttribute: () => new Date(nowMs - minutesAgo * 60000).toISOString() };
+          if (sel === 'svg[data-testid="icon-verified"]') return verified ? {} : null;
+          if (sel === '[data-testid="reply"]') return { getAttribute: () => `${replies} Replies` };
+          if (sel === 'a[href*="/status/"]') return { getAttribute: () => `/${handle}/status/${statusId}` };
+          return null;
+        },
+        querySelectorAll: (sel) => {
+          if (sel === 'div[data-testid="User-Name"] a[href^="/"]') {
+            return [{ getAttribute: () => `/${handle}` }];
+          }
+          return [];
+        },
+        getBoundingClientRect: () => ({ bottom: 300, height: 150 })
+      });
+
+      const oldTweet = makeTimedTweet({ handle: 'random_blue', minutesAgo: 180, verified: true, replies: 5, statusId: '1' });
+      const crowdedTweet = makeTimedTweet({ handle: 'big_blue', minutesAgo: 10, verified: true, replies: 240, statusId: '2' });
+      const goldenTweet = makeTimedTweet({ handle: 'fresh_builder', minutesAgo: 8, verified: true, replies: 12, statusId: '3' });
+      const vipTweet = makeTimedTweet({ handle: 'karpathy', minutesAgo: 40, verified: false, replies: 90, statusId: '4' });
+
+      const opts = { nowMs, vipSet, maxAgeMin: 30, maxReplies: 50 };
+      assert.equal(content.evaluateGoldenTweet(oldTweet, opts).isGolden, false);
+      assert.equal(content.evaluateGoldenTweet(crowdedTweet, opts).isGolden, false);
+
+      const gRes = content.evaluateGoldenTweet(goldenTweet, opts);
+      assert.equal(gRes.isGolden, true);
+      assert.match(gRes.label, /🔥 黄金抢评 · 8m/);
+
+      const vRes = content.evaluateGoldenTweet(vipTweet, opts);
+      assert.equal(vRes.isGolden, true);
+      assert.equal(vRes.isVip, true);
+      assert.match(vRes.label, /🎯 重点大V · 40m/);
+
+      const picked = content.pickNextCruiseTweet(
+        [oldTweet, crowdedTweet, goldenTweet, vipTweet],
+        new Set(),
+        { goldenOnly: true, goldenOpts: opts }
+      );
+      assert.equal(picked, goldenTweet);
+    });
   });
 });

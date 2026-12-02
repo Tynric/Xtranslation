@@ -67,6 +67,10 @@ const els = {
   showSlangNotes: document.getElementById('showSlangNotes'),
   humanQuirks: document.getElementById('humanQuirks'),
   showCruisePill: document.getElementById('showCruisePill'),
+  goldenOnlyCruise: document.getElementById('goldenOnlyCruise'),
+  goldenMaxAgeMin: document.getElementById('goldenMaxAgeMin'),
+  goldenMaxReplies: document.getElementById('goldenMaxReplies'),
+  vipHandles: document.getElementById('vipHandles'),
   saveBtn: document.getElementById('saveBtn'),
   testBtn: document.getElementById('testBtn'),
   clearCacheBtn: document.getElementById('clearCacheBtn'),
@@ -169,7 +173,11 @@ function loadSettings() {
       autoTranslate: false,
       showSlangNotes: true,
       humanQuirks: true,
-      showCruisePill: true
+      showCruisePill: true,
+      goldenOnlyCruise: false,
+      goldenMaxAgeMin: 30,
+      goldenMaxReplies: 50,
+      vipHandles: ''
     },
     (items) => {
       els.targetRegion.value = items.targetRegion === 'zh' ? 'zh' : 'en';
@@ -209,6 +217,10 @@ function loadSettings() {
       els.showSlangNotes.checked = Boolean(items.showSlangNotes);
       if (els.humanQuirks) els.humanQuirks.checked = items.humanQuirks !== false;
       if (els.showCruisePill) els.showCruisePill.checked = items.showCruisePill !== false;
+      if (els.goldenOnlyCruise) els.goldenOnlyCruise.checked = Boolean(items.goldenOnlyCruise);
+      if (els.goldenMaxAgeMin) els.goldenMaxAgeMin.value = String(items.goldenMaxAgeMin || 30);
+      if (els.goldenMaxReplies) els.goldenMaxReplies.value = String(items.goldenMaxReplies || 50);
+      if (els.vipHandles) els.vipHandles.value = items.vipHandles || '';
       syncRegionUI();
     }
   );
@@ -251,7 +263,11 @@ function saveSettings(silent = false) {
       autoTranslate: els.autoTranslate.checked,
       showSlangNotes: els.showSlangNotes.checked,
       humanQuirks: els.humanQuirks ? els.humanQuirks.checked : true,
-      showCruisePill: els.showCruisePill ? els.showCruisePill.checked : true
+      showCruisePill: els.showCruisePill ? els.showCruisePill.checked : true,
+      goldenOnlyCruise: els.goldenOnlyCruise ? els.goldenOnlyCruise.checked : false,
+      goldenMaxAgeMin: els.goldenMaxAgeMin ? Number(els.goldenMaxAgeMin.value) || 30 : 30,
+      goldenMaxReplies: els.goldenMaxReplies ? Number(els.goldenMaxReplies.value) || 50 : 50,
+      vipHandles: els.vipHandles ? els.vipHandles.value.trim() : ''
     };
     chrome.storage.sync.set(data, () => {
       if (!silent) {

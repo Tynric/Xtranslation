@@ -66,6 +66,7 @@ const els = {
   autoTranslate: document.getElementById('autoTranslate'),
   showSlangNotes: document.getElementById('showSlangNotes'),
   humanQuirks: document.getElementById('humanQuirks'),
+  showCruisePill: document.getElementById('showCruisePill'),
   saveBtn: document.getElementById('saveBtn'),
   testBtn: document.getElementById('testBtn'),
   clearCacheBtn: document.getElementById('clearCacheBtn'),
@@ -167,7 +168,8 @@ function loadSettings() {
       videoGenModel: '',
       autoTranslate: false,
       showSlangNotes: true,
-      humanQuirks: true
+      humanQuirks: true,
+      showCruisePill: true
     },
     (items) => {
       els.targetRegion.value = items.targetRegion === 'zh' ? 'zh' : 'en';
@@ -206,6 +208,7 @@ function loadSettings() {
       els.autoTranslate.checked = Boolean(items.autoTranslate);
       els.showSlangNotes.checked = Boolean(items.showSlangNotes);
       if (els.humanQuirks) els.humanQuirks.checked = items.humanQuirks !== false;
+      if (els.showCruisePill) els.showCruisePill.checked = items.showCruisePill !== false;
       syncRegionUI();
     }
   );
@@ -247,7 +250,8 @@ function saveSettings(silent = false) {
       videoGenModel: els.videoGenModel.value.trim(),
       autoTranslate: els.autoTranslate.checked,
       showSlangNotes: els.showSlangNotes.checked,
-      humanQuirks: els.humanQuirks ? els.humanQuirks.checked : true
+      humanQuirks: els.humanQuirks ? els.humanQuirks.checked : true,
+      showCruisePill: els.showCruisePill ? els.showCruisePill.checked : true
     };
     chrome.storage.sync.set(data, () => {
       if (!silent) {

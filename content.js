@@ -5,6 +5,10 @@
     (typeof globalThis !== 'undefined' && globalThis.XTR_CORE) ||
     (typeof require === 'function' ? require('./lib/core.js') : null);
 
+  const CRUISE =
+    (typeof globalThis !== 'undefined' && globalThis.XTR_CRUISE) ||
+    (typeof require === 'function' ? require('./lib/cruise.js') : null);
+
   const {
     STANCE_OPTIONS,
     LENGTH_OPTIONS,
@@ -18,6 +22,14 @@
     normalizeRadarChannel
   } = CORE;
 
+  const {
+    isEditableEventTarget,
+    parseCruiseShortcut,
+    getTweetCruiseKey: _getTweetCruiseKey,
+    pickNextCruiseTweet: _pickNextCruiseTweet,
+    buildImageSearchUrl
+  } = CRUISE;
+
   const SETTINGS = {
     targetRegion: 'en',
     imageGenEnabled: false,
@@ -25,6 +37,7 @@
     autoTranslate: false,
     showSlangNotes: true,
     humanQuirks: true,
+    showCruisePill: true,
     defaultTone: 'mix',
     defaultLength: 'auto'
   };
@@ -466,93 +479,12 @@
     container.appendChild(errDiv);
   }
 
-  function isEditableEventTarget(target) {
-    if (!target) return false;
-    const tag = String(target.tagName || '').toUpperCase();
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-    if (target.isContentEditable) return true;
-    if (typeof target.closest === 'function' && target.closest('[contenteditable="true"], input, textarea, select')) {
-      return true;
-    }
-    return false;
-  }
-
-  function parseCruiseShortcut(e, { hasVisibleCandidates = false, isActiveBoxEmpty = false } = {}) {
-    if (!e || e.repeat) return null;
-    const code = e.code || '';
-    const noMods = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
-
-    // Single Space when NOT typing in an editable field -> next tweet
-    if (code === 'Space' && noMods) {
-      if (!isEditableEventTarget(e.target)) return 'next';
-      return null;
-    }
-
-    // Single 1/2/3/4 when candidates are visible AND the reply box is still empty -> instant pick or follow!
-    if (noMods && hasVisibleCandidates && isActiveBoxEmpty) {
-      if (code === 'Digit1') return 'pick_0';
-      if (code === 'Digit2') return 'pick_1';
-      if (code === 'Digit3') return 'pick_2';
-      if (code === 'Digit4') return 'follow';
-    }
-
-    // Zero-conflict macOS Control bindings: Ctrl+J/K/L (pick 1/2/3), Ctrl+4 (follow), Ctrl+R (regen)
-    if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-      if (code === 'KeyJ') return 'pick_0';
-      if (code === 'KeyK') return 'pick_1';
-      if (code === 'KeyL') return 'pick_2';
-      if (code === 'Digit4') return 'follow';
-      if (code === 'KeyR') return 'regen';
-    }
-    return null;
-  }
-
   function getTweetCruiseKey(article) {
-    if (!article || typeof article.querySelector !== 'function') return '';
-    const timeLink = article.querySelector('time')?.closest?.('a[href*="/status/"]');
-    const statusLink = timeLink || article.querySelector('a[href*="/status/"]');
-    const href = statusLink?.getAttribute?.('href') || '';
-    const match = href.match(/\/status\/(\d+)/);
-    if (match) return `id:${match[1]}`;
-    const author = getTweetAuthor(article);
-    const textEl = article.querySelector('[data-testid="tweetText"]');
-    const text = textEl ? extractTextWithEmojis(textEl).slice(0, 80) : '';
-    return author || text ? `txt:${author}|${text}` : '';
+    return _getTweetCruiseKey(article, { getTweetAuthor, extractTextWithEmojis });
   }
 
   function pickNextCruiseTweet(articles, visitedSet) {
-    if (!Array.isArray(articles)) return null;
-    for (const article of articles) {
-      if (!article) continue;
-      if (typeof article.closest === 'function' && article.closest('div[role="dialog"]')) continue;
-      const replyBtn = typeof article.querySelector === 'function' ? article.querySelector('[data-testid="reply"]') : null;
-      if (!replyBtn) continue;
-      const key = getTweetCruiseKey(article);
-      if (visitedSet) {
-        if (visitedSet.has(article)) continue;
-        if (key && visitedSet.has(key)) continue;
-      }
-      if (typeof article.getBoundingClientRect === 'function') {
-        const rect = article.getBoundingClientRect();
-        if (rect && rect.height > 0 && rect.bottom < 0) continue;
-      }
-      return article;
-    }
-    return null;
-  }
-
-  function buildImageSearchUrl(text) {
-    const firstLine = String(text || '')
-      .split(/\n+/)
-      .map((s) => s.trim())
-      .find(Boolean) || 'AI coding agent';
-    const cleanQuery = firstLine
-      .replace(/https?:\/\/\S+/g, '')
-      .replace(/[^\w\s\u4e00-\u9fa5-]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 64);
-    return `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(cleanQuery || 'AI tool screenshot')}`;
+    return _pickNextCruiseTweet(articles, visitedSet, { getTweetAuthor, extractTextWithEmojis });
   }
 
   // Export testable helpers in Node test environment
@@ -637,6 +569,7 @@
     if (res?.ok && res.data) {
       Object.assign(SETTINGS, res.data);
       updateFloatingPill();
+      updateCruisePillVisibility();
       applyRegionVisibility();
       if (!isChineseRegion() && SETTINGS.autoTranslate) {
         observeVisibleTweets();
@@ -694,6 +627,10 @@
           // ignore
         }
       }
+    }
+    if (changes.showCruisePill) {
+      SETTINGS.showCruisePill = changes.showCruisePill.newValue !== false;
+      updateCruisePillVisibility();
     }
     if (changes.defaultTone) {
       SETTINGS.defaultTone = normalizeStance(changes.defaultTone.newValue);
@@ -3782,8 +3719,16 @@
     return false;
   }
 
+  function updateCruisePillVisibility() {
+    if (!cruisePill) return;
+    cruisePill.style.display = SETTINGS.showCruisePill === false ? 'none' : '';
+  }
+
   function ensureCruisePill() {
-    if (cruisePill) return cruisePill;
+    if (cruisePill) {
+      updateCruisePillVisibility();
+      return cruisePill;
+    }
     cruisePill = document.createElement('button');
     cruisePill.type = 'button';
     cruisePill.className = 'xtr-cruise-pill';
@@ -3795,6 +3740,7 @@
       triggerNextCruiseTweet();
     });
     document.body.appendChild(cruisePill);
+    updateCruisePillVisibility();
     return cruisePill;
   }
 

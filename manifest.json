@@ -23,6 +23,7 @@
       ],
       "js": [
         "lib/core.js",
+        "lib/cruise.js",
         "content.js"
       ],
       "css": [

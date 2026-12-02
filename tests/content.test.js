@@ -272,6 +272,12 @@ describe('content.js helpers & continuation state', () => {
       );
       assert.equal(
         content.parseCruiseShortcut(
+          { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Digit4', target: { tagName: 'BODY' } }
+        ),
+        'follow'
+      );
+      assert.equal(
+        content.parseCruiseShortcut(
           { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, code: 'Digit4' },
           { hasVisibleCandidates: true, isActiveBoxEmpty: true }
         ),

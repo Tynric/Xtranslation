@@ -3716,14 +3716,18 @@
     };
 
     const dialog = document.querySelector('div[role="dialog"]');
-    if (dialog) {
-      const fromDialog = extractFromContainer(dialog);
-      if (fromDialog) return { ...fromDialog, dialog };
+    const fromCruised =
+      lastCruisedArticle && document.contains(lastCruisedArticle)
+        ? extractFromContainer(lastCruisedArticle)
+        : null;
+    const fromDialog = dialog ? extractFromContainer(dialog) : null;
+
+    // Prefer timeline article link for HoverCard (X disables HoverCards inside reply modals)
+    if (fromDialog && fromCruised && fromDialog.handle.toLowerCase() === fromCruised.handle.toLowerCase()) {
+      return { handle: fromDialog.handle, linkEl: fromCruised.linkEl, dialog };
     }
-    if (lastCruisedArticle && document.contains(lastCruisedArticle)) {
-      const fromCruised = extractFromContainer(lastCruisedArticle);
-      if (fromCruised) return { ...fromCruised, dialog };
-    }
+    if (fromDialog) return { ...fromDialog, dialog };
+    if (fromCruised) return { ...fromCruised, dialog };
     return { handle: '', linkEl: null, dialog };
   }
 
@@ -3769,11 +3773,18 @@
     // 2. Otherwise trigger X's native HoverCard on the author's avatar/name link to reveal the exact Follow button
     if (authorLink && typeof authorLink.dispatchEvent === 'function') {
       setCruisePillStatus(`正在展开 ${targetAuthor} 名片...`, true);
-      const evtInit = { bubbles: true, cancelable: true, view: window };
+      const rect = authorLink.getBoundingClientRect?.() || { left: 0, top: 0, width: 20, height: 20 };
+      const clientX = Math.round(rect.left + rect.width / 2);
+      const clientY = Math.round(rect.top + rect.height / 2);
+      const evtInit = { bubbles: true, cancelable: true, view: window, clientX, clientY };
+      if (typeof PointerEvent === 'function') {
+        authorLink.dispatchEvent(new PointerEvent('pointerover', evtInit));
+        authorLink.dispatchEvent(new PointerEvent('pointerenter', { ...evtInit, bubbles: false }));
+      }
       authorLink.dispatchEvent(new MouseEvent('mouseover', evtInit));
-      authorLink.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false, cancelable: false, view: window }));
+      authorLink.dispatchEvent(new MouseEvent('mouseenter', { ...evtInit, bubbles: false }));
 
-      for (let i = 0; i < 15; i++) {
+      for (let i = 0; i < 16; i++) {
         await new Promise((r) => setTimeout(r, 120));
         const hoverCard = document.querySelector('div[data-testid="HoverCard"]');
         if (!hoverCard) continue;
@@ -3781,17 +3792,17 @@
         if (handleMatch(res)) {
           setTimeout(() => {
             authorLink.dispatchEvent(new MouseEvent('mouseout', evtInit));
-            authorLink.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false, cancelable: false, view: window }));
+            authorLink.dispatchEvent(new MouseEvent('mouseleave', { ...evtInit, bubbles: false }));
           }, 250);
           return true;
         }
       }
       authorLink.dispatchEvent(new MouseEvent('mouseout', evtInit));
-      authorLink.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false, cancelable: false, view: window }));
+      authorLink.dispatchEvent(new MouseEvent('mouseleave', { ...evtInit, bubbles: false }));
     }
 
-    setCruisePillStatus(`未找到 ${targetAuthor} 的关注按钮`);
-    setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2200);
+    setCruisePillStatus(dialog ? `请发完/关弹窗后按 4 关注 ${targetAuthor}` : `未找到 ${targetAuthor} 的关注按钮`);
+    setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2400);
     return false;
   }
 

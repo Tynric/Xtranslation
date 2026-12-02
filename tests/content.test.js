@@ -404,6 +404,21 @@ describe('content.js helpers & continuation state', () => {
       const bobRes = content.findExactFollowButton(root, '@bob');
       assert.equal(bobRes.status, 'already_following');
       assert.equal(bobRes.button, unfollowBobBtn);
+
+      assert.equal(content.isBalancedFollowRatio(6020, 4905, 0.5), true);
+      assert.equal(content.isBalancedFollowRatio(100, 200, 0.5), true);
+      assert.equal(content.isBalancedFollowRatio(50, 5000, 0.5), false);
+      assert.equal(content.isBalancedFollowRatio(5000, 50, 0.5), false);
+      assert.equal(content.isBalancedFollowRatio(0, 100, 0.5), false);
+
+      const fakeCard = {
+        querySelector: (sel) => {
+          if (sel === 'a[href$="/following"]') return { textContent: '6,020 Following' };
+          if (sel === 'a[href$="/verified_followers"]') return { textContent: '4,905 Followers' };
+          return null;
+        }
+      };
+      assert.deepEqual(content.extractHoverCardFollowStats(fakeCard), { following: 6020, followers: 4905 });
     });
   });
 });

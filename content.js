@@ -31,6 +31,8 @@
     evaluateGoldenTweet: _evaluateGoldenTweet,
     pickNextCruiseTweet: _pickNextCruiseTweet,
     findExactFollowButton,
+    extractHoverCardFollowStats,
+    isBalancedFollowRatio,
     buildImageSearchUrl
   } = CRUISE;
 
@@ -542,6 +544,8 @@
       evaluateGoldenTweet,
       pickNextCruiseTweet,
       findExactFollowButton,
+      extractHoverCardFollowStats,
+      isBalancedFollowRatio,
       buildImageSearchUrl,
       recordSelectedCandidate,
       clearLastSelection,
@@ -3762,25 +3766,42 @@
       return { status: 'none', button: null };
     };
 
-    const handleMatch = (res) => {
-      if (res.status === 'follow' && res.button) {
-        res.button.click();
-        setCruisePillStatus(`✓ 已关注 ${targetAuthor}`);
-        setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2200);
-        return true;
-      }
+    const handleMatch = (res, stats = null) => {
       if (res.status === 'already_following') {
         setCruisePillStatus(`✓ 已关注过 ${targetAuthor}`);
         setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2000);
         return true;
       }
+      if (res.status === 'follow' && res.button) {
+        if (stats && !isBalancedFollowRatio(stats.following, stats.followers, 0.5)) {
+          setCruisePillStatus(
+            `⏭ 跳过 ${targetAuthor} (关${formatCompactTokens(stats.following)}/粉${formatCompactTokens(stats.followers)})`
+          );
+          setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2600);
+          return true;
+        }
+        res.button.click();
+        const statNote = stats
+          ? ` (关${formatCompactTokens(stats.following)}/粉${formatCompactTokens(stats.followers)})`
+          : '';
+        setCruisePillStatus(`✓ 已关注 ${targetAuthor}${statNote}`);
+        setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2400);
+        return true;
+      }
       return false;
     };
 
-    // 1. Check if an exact Follow button for this author is already rendered
-    if (handleMatch(tryScopes())) return true;
+    // 1. Check if HoverCard is already open (preferred, since it has Following/Followers counts)
+    const existingHoverCard = document.querySelector('div[data-testid="HoverCard"]');
+    if (existingHoverCard) {
+      const hoverRes = findExactFollowButton(existingHoverCard, targetAuthor);
+      if (hoverRes.status !== 'none') {
+        const stats = extractHoverCardFollowStats(existingHoverCard);
+        if (handleMatch(hoverRes, stats)) return true;
+      }
+    }
 
-    // 2. Otherwise trigger X's native HoverCard on the author's avatar/name link to reveal the exact Follow button
+    // 2. Trigger X's native HoverCard on the author's avatar/name link to inspect Follow ratio & reveal exact Follow button
     if (authorLink && typeof authorLink.dispatchEvent === 'function') {
       setCruisePillStatus(`正在展开 ${targetAuthor} 名片...`, true);
       const rect = authorLink.getBoundingClientRect?.() || { left: 0, top: 0, width: 20, height: 20 };
@@ -3799,7 +3820,9 @@
         const hoverCard = document.querySelector('div[data-testid="HoverCard"]');
         if (!hoverCard) continue;
         const res = findExactFollowButton(hoverCard, targetAuthor);
-        if (handleMatch(res)) {
+        if (res.status === 'none') continue;
+        const stats = extractHoverCardFollowStats(hoverCard);
+        if (handleMatch(res, stats)) {
           setTimeout(() => {
             authorLink.dispatchEvent(new MouseEvent('mouseout', evtInit));
             authorLink.dispatchEvent(new MouseEvent('mouseleave', { ...evtInit, bubbles: false }));
@@ -3810,6 +3833,9 @@
       authorLink.dispatchEvent(new MouseEvent('mouseout', evtInit));
       authorLink.dispatchEvent(new MouseEvent('mouseleave', { ...evtInit, bubbles: false }));
     }
+
+    // 3. Fallback to direct Follow button if HoverCard didn't open
+    if (handleMatch(tryScopes())) return true;
 
     setCruisePillStatus(dialog ? `请发完/关弹窗后按 4 关注 ${targetAuthor}` : `未找到 ${targetAuthor} 的关注按钮`);
     setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2400);

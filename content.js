@@ -3719,6 +3719,21 @@
     return false;
   }
 
+  const CRUISE_PILL_POS_KEY = 'xtr_cruise_pill_pos_v1';
+
+  function applyCruisePillPosition(left, top) {
+    if (!cruisePill) return;
+    const rect = cruisePill.getBoundingClientRect();
+    const w = rect.width || 130;
+    const h = rect.height || 34;
+    const clampedLeft = Math.max(8, Math.min(window.innerWidth - w - 8, left));
+    const clampedTop = Math.max(8, Math.min(window.innerHeight - h - 8, top));
+    cruisePill.style.left = `${Math.round(clampedLeft)}px`;
+    cruisePill.style.top = `${Math.round(clampedTop)}px`;
+    cruisePill.style.right = 'auto';
+    cruisePill.style.bottom = 'auto';
+  }
+
   function updateCruisePillVisibility() {
     if (!cruisePill) return;
     cruisePill.style.display = SETTINGS.showCruisePill === false ? 'none' : '';
@@ -3733,14 +3748,74 @@
     cruisePill.type = 'button';
     cruisePill.className = 'xtr-cruise-pill';
     cruisePill.textContent = '🚀 下一条 (Space)';
-    cruisePill.title = '半自动极速巡航：Space 下一条并生成｜1/2/3 或 ⌃J/K/L 秒选填入｜4 或 ⌃4 关注博主｜⌃R 换一批｜⌘Enter 你自己发送';
+    cruisePill.title = '半自动极速巡航（按住可拖拽）：Space 下一条｜1/2/3 或 ⌃J/K/L 选｜4 关注｜⌃R 换一批｜⌘Enter 发送';
+
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+
+    cruisePill.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      const rect = cruisePill.getBoundingClientRect();
+      origLeft = rect.left;
+      origTop = rect.top;
+      cruisePill.classList.add('is-dragging');
+      cruisePill.setPointerCapture?.(e.pointerId);
+    });
+
+    cruisePill.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) > 4) moved = true;
+      if (moved) applyCruisePillPosition(origLeft + dx, origTop + dy);
+    });
+
+    const finishDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      cruisePill.classList.remove('is-dragging');
+      if (cruisePill.hasPointerCapture?.(e.pointerId)) {
+        cruisePill.releasePointerCapture(e.pointerId);
+      }
+      if (moved && typeof chrome !== 'undefined' && chrome.storage?.local) {
+        const rect = cruisePill.getBoundingClientRect();
+        chrome.storage.local.set({ [CRUISE_PILL_POS_KEY]: { left: rect.left, top: rect.top } });
+      }
+    };
+
+    cruisePill.addEventListener('pointerup', finishDrag);
+    cruisePill.addEventListener('pointercancel', finishDrag);
+
     cruisePill.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (moved) {
+        moved = false;
+        return;
+      }
       triggerNextCruiseTweet();
     });
+
     document.body.appendChild(cruisePill);
     updateCruisePillVisibility();
+
+    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+      chrome.storage.local.get(CRUISE_PILL_POS_KEY, (res) => {
+        const pos = res?.[CRUISE_PILL_POS_KEY];
+        if (pos && typeof pos.left === 'number' && typeof pos.top === 'number') {
+          applyCruisePillPosition(pos.left, pos.top);
+        }
+      });
+    }
+
     return cruisePill;
   }
 

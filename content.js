@@ -30,6 +30,7 @@
     parseCompactCount,
     evaluateGoldenTweet: _evaluateGoldenTweet,
     pickNextCruiseTweet: _pickNextCruiseTweet,
+    findExactFollowButton,
     buildImageSearchUrl
   } = CRUISE;
 
@@ -532,6 +533,7 @@
       parseCompactCount,
       evaluateGoldenTweet,
       pickNextCruiseTweet,
+      findExactFollowButton,
       buildImageSearchUrl,
       recordSelectedCandidate,
       clearLastSelection,
@@ -3692,79 +3694,104 @@
     return true;
   }
 
-  function triggerFollowActiveAuthor() {
-    const dialog = document.querySelector('div[role="dialog"]');
-    let targetAuthor = '';
-    if (dialog) {
-      const dialogArticles = Array.from(dialog.querySelectorAll('article[data-testid="tweet"]'));
-      const activeArt = dialogArticles[dialogArticles.length - 1];
-      if (activeArt) targetAuthor = getTweetAuthor(activeArt);
-    }
+  function resolveActiveAuthorAndLink() {
+    const reserved = new Set(['home', 'explore', 'notifications', 'messages', 'i', 'search', 'compose', 'settings', 'bookmarks']);
+    const extractFromContainer = (container) => {
+      if (!container || typeof container.querySelectorAll !== 'function') return null;
+      const articles = Array.from(container.querySelectorAll('article[data-testid="tweet"]'));
+      const scope = articles.length > 0 ? articles[articles.length - 1] : container;
 
-    const searchScopes = [];
-    if (dialog) searchScopes.push(dialog);
-    if (lastCruisedArticle && document.contains(lastCruisedArticle)) {
-      searchScopes.push(lastCruisedArticle);
-    }
-    if (targetAuthor) {
-      const matching = Array.from(document.querySelectorAll('main article[data-testid="tweet"]')).find(
-        (art) => getTweetAuthor(art) === targetAuthor
-      );
-      if (matching && !searchScopes.includes(matching)) searchScopes.push(matching);
-    }
-    const primaryMain = document.querySelector('main');
-    if (primaryMain && !searchScopes.includes(primaryMain)) {
-      searchScopes.push(primaryMain);
-    }
+      const userNameLinks = Array.from(scope.querySelectorAll('div[data-testid="User-Name"] a[href^="/"]'));
+      const avatarLinks = Array.from(scope.querySelectorAll('div[data-testid="Tweet-User-Avatar"] a[href^="/"]'));
+      const fallbackLinks = Array.from(scope.querySelectorAll('a[href^="/"]'));
 
-    const isFollowBtn = (btn) => {
-      if (!btn) return false;
-      const tid = btn.getAttribute?.('data-testid') || '';
-      if (tid.endsWith('-follow') && !tid.endsWith('-unfollow')) return true;
-      const aria = (btn.getAttribute?.('aria-label') || '').trim();
-      return /^(?:Follow|关注)\s*@/i.test(aria);
-    };
-
-    const isAlreadyFollowingBtn = (btn) => {
-      if (!btn) return false;
-      const tid = btn.getAttribute?.('data-testid') || '';
-      return tid.endsWith('-unfollow');
-    };
-
-    for (const scope of searchScopes) {
-      const buttons = Array.from(scope.querySelectorAll?.('button') || []);
-      const followBtn = buttons.find((b) => {
-        if (!isFollowBtn(b)) return false;
-        if (targetAuthor) {
-          const aria = (b.getAttribute?.('aria-label') || '').toLowerCase();
-          if (aria && !aria.includes(targetAuthor.toLowerCase())) return false;
+      for (const link of [...userNameLinks, ...avatarLinks, ...fallbackLinks]) {
+        const href = link.getAttribute?.('href') || '';
+        const m = href.match(/^\/([A-Za-z0-9_]{1,30})(?:\/)?$/);
+        if (m && !reserved.has(m[1].toLowerCase())) {
+          return { handle: `@${m[1]}`, linkEl: avatarLinks[0] || link };
         }
-        return true;
-      });
-      if (followBtn) {
-        followBtn.click();
-        setCruisePillStatus(`✓ 已关注 ${targetAuthor || '博主'}`);
+      }
+      return null;
+    };
+
+    const dialog = document.querySelector('div[role="dialog"]');
+    if (dialog) {
+      const fromDialog = extractFromContainer(dialog);
+      if (fromDialog) return { ...fromDialog, dialog };
+    }
+    if (lastCruisedArticle && document.contains(lastCruisedArticle)) {
+      const fromCruised = extractFromContainer(lastCruisedArticle);
+      if (fromCruised) return { ...fromCruised, dialog };
+    }
+    return { handle: '', linkEl: null, dialog };
+  }
+
+  async function triggerFollowActiveAuthor() {
+    const { handle: targetAuthor, linkEl: authorLink, dialog } = resolveActiveAuthorAndLink();
+    if (!targetAuthor) {
+      setCruisePillStatus('未识别到当前博主');
+      setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 1800);
+      return false;
+    }
+
+    const tryScopes = () => {
+      const scopes = [];
+      const hoverCard = document.querySelector('div[data-testid="HoverCard"]');
+      if (hoverCard) scopes.push(hoverCard);
+      if (dialog) scopes.push(dialog);
+      if (lastCruisedArticle && document.contains(lastCruisedArticle)) scopes.push(lastCruisedArticle);
+      for (const scope of scopes) {
+        const res = findExactFollowButton(scope, targetAuthor);
+        if (res.status !== 'none') return res;
+      }
+      return { status: 'none', button: null };
+    };
+
+    const handleMatch = (res) => {
+      if (res.status === 'follow' && res.button) {
+        res.button.click();
+        setCruisePillStatus(`✓ 已关注 ${targetAuthor}`);
         setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2200);
         return true;
       }
-
-      const unfollowBtn = buttons.find((b) => {
-        if (!isAlreadyFollowingBtn(b)) return false;
-        if (targetAuthor) {
-          const aria = (b.getAttribute?.('aria-label') || '').toLowerCase();
-          if (aria && !aria.includes(targetAuthor.toLowerCase())) return false;
-        }
-        return true;
-      });
-      if (unfollowBtn) {
-        setCruisePillStatus(`✓ 已关注过 ${targetAuthor || '博主'}`);
+      if (res.status === 'already_following') {
+        setCruisePillStatus(`✓ 已关注过 ${targetAuthor}`);
         setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2000);
         return true;
       }
+      return false;
+    };
+
+    // 1. Check if an exact Follow button for this author is already rendered
+    if (handleMatch(tryScopes())) return true;
+
+    // 2. Otherwise trigger X's native HoverCard on the author's avatar/name link to reveal the exact Follow button
+    if (authorLink && typeof authorLink.dispatchEvent === 'function') {
+      setCruisePillStatus(`正在展开 ${targetAuthor} 名片...`, true);
+      const evtInit = { bubbles: true, cancelable: true, view: window };
+      authorLink.dispatchEvent(new MouseEvent('mouseover', evtInit));
+      authorLink.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false, cancelable: false, view: window }));
+
+      for (let i = 0; i < 15; i++) {
+        await new Promise((r) => setTimeout(r, 120));
+        const hoverCard = document.querySelector('div[data-testid="HoverCard"]');
+        if (!hoverCard) continue;
+        const res = findExactFollowButton(hoverCard, targetAuthor);
+        if (handleMatch(res)) {
+          setTimeout(() => {
+            authorLink.dispatchEvent(new MouseEvent('mouseout', evtInit));
+            authorLink.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false, cancelable: false, view: window }));
+          }, 250);
+          return true;
+        }
+      }
+      authorLink.dispatchEvent(new MouseEvent('mouseout', evtInit));
+      authorLink.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false, cancelable: false, view: window }));
     }
 
-    setCruisePillStatus('未找到直接关注按钮');
-    setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2000);
+    setCruisePillStatus(`未找到 ${targetAuthor} 的关注按钮`);
+    setTimeout(() => setCruisePillStatus('🚀 下一条 (Space)'), 2200);
     return false;
   }
 

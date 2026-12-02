@@ -368,5 +368,28 @@ describe('content.js helpers & continuation state', () => {
       );
       assert.equal(picked, goldenTweet);
     });
+
+    it('strictly matches only the target author Follow button and never clicks another user or unfollows', () => {
+      const makeBtn = (tid, aria) => ({
+        getAttribute: (k) => (k === 'data-testid' ? tid : k === 'aria-label' ? aria : '')
+      });
+      const otherBtn = makeBtn('111-follow', 'Follow @someone_else');
+      const prefixCollisionBtn = makeBtn('222-follow', 'Follow @alice_dev');
+      const exactAliceBtn = makeBtn('333-follow', 'Follow @alice');
+      const unfollowBobBtn = makeBtn('444-unfollow', 'Following @bob');
+
+      const root = { querySelectorAll: () => [otherBtn, prefixCollisionBtn, exactAliceBtn, unfollowBobBtn] };
+
+      assert.equal(content.findExactFollowButton(root, '').status, 'none');
+      assert.equal(content.findExactFollowButton(root, '@charlie').status, 'none');
+
+      const aliceRes = content.findExactFollowButton(root, '@alice');
+      assert.equal(aliceRes.status, 'follow');
+      assert.equal(aliceRes.button, exactAliceBtn);
+
+      const bobRes = content.findExactFollowButton(root, '@bob');
+      assert.equal(bobRes.status, 'already_following');
+      assert.equal(bobRes.button, unfollowBobBtn);
+    });
   });
 });

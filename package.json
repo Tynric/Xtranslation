@@ -1,6 +1,6 @@
 {
   "name": "x-translator-extension",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "X 地道双语助手 - Chrome/Edge Extension",
   "scripts": {
